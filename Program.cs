@@ -57,6 +57,28 @@ app.MapGet("/api/whoami", (ClaimsPrincipal u) => Results.Ok(new
     roles = u.FindAll("role").Select(c => c.Value)
 })).RequireAuthorization();
 
+// Same-origin helper cho giao diện khi chạy kiểm thử SSO cục bộ (http://127.0.0.1 / localhost)
+app.MapGet("/api/auth/sso-token", async (string? sub, string? name, string? role) =>
+{
+    if (!ssoAuthority.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase)
+        && !ssoAuthority.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase))
+        return Results.NotFound(new { error = "Chỉ hỗ trợ SSO cục bộ." });
+    try
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+        var uSub = Uri.EscapeDataString(string.IsNullOrWhiteSpace(sub) ? "kien" : sub.Trim());
+        var uName = Uri.EscapeDataString(string.IsNullOrWhiteSpace(name) ? "Kien" : name.Trim());
+        var uRole = Uri.EscapeDataString(string.IsNullOrWhiteSpace(role) ? "admin" : role.Trim());
+        var tok = (await http.GetStringAsync($"{ssoAuthority.TrimEnd('/')}/token?sub={uSub}&name={uName}&role={uRole}&raw=1")).Trim();
+        if (string.IsNullOrWhiteSpace(tok)) return Results.Problem("SSO trả về token rỗng.");
+        return Results.Ok(new { access_token = tok, token_type = "Bearer", authority = ssoAuthority });
+    }
+    catch (Exception ex)
+    {
+        return Results.Json(new { error = $"Không kết nối được SSO ({ssoAuthority}): {ex.Message}" }, statusCode: 502);
+    }
+}).AllowAnonymous();
+
 app.Use(async (ctx, next) =>
 {
     var key = ctx.Request.Headers["X-Api-Key"].FirstOrDefault();
@@ -147,20 +169,20 @@ app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
 });
 
 // ===== SPA Workflow Endpoints =====
-app.MapGet("/api/spa/dashboard", async (IPricingService svc) => Results.Ok(await svc.DashboardAsync()));
-app.MapGet("/api/spa/pricelists", async (IPricingService svc) => Results.Ok(await svc.ListAsync()));
+app.MapGet("/api/spa/dashboard", async (IPricingService svc) => Results.Ok(await svc.DashboardAsync())).RequireAuthorization();
+app.MapGet("/api/spa/pricelists", async (IPricingService svc) => Results.Ok(await svc.ListAsync())).RequireAuthorization();
 
 app.MapPost("/api/spa/pricelists", async (CreateListDto dto, IPricingService svc) =>
 {
     try { return Results.Ok(await svc.CreateListAsync(dto)); }
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
-});
+}).RequireAuthorization();
 
 app.MapGet("/api/spa/pricelists/{code}/items", async (string code, IPricingService svc) =>
 {
     var r = await svc.ItemsAsync(code);
     return r is null ? Results.NotFound(new { error = $"Không tìm thấy bảng giá {code}." }) : Results.Ok(r);
-});
+}).RequireAuthorization();
 
 app.MapPost("/api/spa/pricelists/{code}/items", async (string code, SetPriceDto dto, IPricingService svc) =>
 {
@@ -171,7 +193,7 @@ app.MapPost("/api/spa/pricelists/{code}/items", async (string code, SetPriceDto 
         return r is null ? Results.NotFound(new { error = $"Không tìm thấy bảng giá {code}." }) : Results.Ok(r);
     }
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
-});
+}).RequireAuthorization();
 
 app.MapDelete("/api/spa/pricelists/{code}/items/{itemCode}/{tier}", async (string code, string itemCode, string tier, IPricingService svc) =>
 {
@@ -181,13 +203,13 @@ app.MapDelete("/api/spa/pricelists/{code}/items/{itemCode}/{tier}", async (strin
         return ok ? Results.Ok(new { ok = true }) : Results.NotFound(new { error = "Không tìm thấy dòng giá." });
     }
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
-});
+}).RequireAuthorization();
 
 app.MapPost("/api/spa/pricelists/{code}/activate", async (string code, IPricingService svc) =>
 {
     var r = await svc.ActivateAsync(code);
     return r is null ? Results.NotFound(new { error = $"Không tìm thấy bảng giá {code}." }) : Results.Ok(r);
-});
+}).RequireAuthorization();
 
 app.MapPost("/api/spa/pricelists/{code}/clone", async (string code, CloneListDto dto, IPricingService svc) =>
 {
@@ -197,10 +219,10 @@ app.MapPost("/api/spa/pricelists/{code}/clone", async (string code, CloneListDto
         return r is null ? Results.NotFound(new { error = $"Không tìm thấy bảng giá {code}." }) : Results.Ok(r);
     }
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
-});
+}).RequireAuthorization();
 
 app.MapGet("/api/spa/price", async (string item, IPricingService svc, string? tier, string? date) =>
-    Results.Ok(await svc.ResolvePriceAsync(item, tier, date)));
+    Results.Ok(await svc.ResolvePriceAsync(item, tier, date))).RequireAuthorization();
 
 app.Run();
 

@@ -1,4 +1,46 @@
 (function () {
+  const TOKEN_KEY = 'minipricing_token';
+  const APIKEY_KEY = 'minipricing_apikey';
+  const DEFAULT_APIKEY = 'demo-pricing';
+
+  function getStoredToken() {
+    const qp = new URLSearchParams(location.search).get('token');
+    if (qp) { localStorage.setItem(TOKEN_KEY, qp); return qp; }
+    return localStorage.getItem(TOKEN_KEY) || '';
+  }
+
+  function parseJwt(tok) {
+    try {
+      const p = tok.split('.')[1];
+      return p ? JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/'))) : null;
+    } catch { return null; }
+  }
+
+  function updateAuthBtn() {
+    const p = parseJwt(getStoredToken());
+    const btn = document.getElementById('btnAuthStatus');
+    if (btn) btn.textContent = p ? `${p.name || p.sub || 'Admin'}` : 'Đăng nhập SSO';
+  }
+
+  async function ensureToken(force = false) {
+    if (!force) {
+      const t = getStoredToken(), p = parseJwt(t);
+      if (t && (!p?.exp || p.exp * 1000 > Date.now() + 10000)) return t;
+    }
+    try {
+      const r = await fetch('/api/auth/sso-token');
+      if (r.ok) {
+        const j = await r.json();
+        if (j?.access_token) {
+          localStorage.setItem(TOKEN_KEY, j.access_token);
+          updateAuthBtn();
+          return j.access_token;
+        }
+      }
+    } catch {}
+    return '';
+  }
+
   const MODULES = {
     overview: {
       title: 'Tổng quan',
@@ -56,14 +98,27 @@
   }
 
   async function apiReq(url, opts = {}) {
-    const res = await fetch(url, {
-      headers: { 'Content-Type': 'application/json' },
-      ...opts,
-      body: opts.body ? JSON.stringify(opts.body) : undefined
-    });
+    let tok = await ensureToken(false);
+    const run = async (tk) => {
+      const headers = { 'X-Api-Key': localStorage.getItem(APIKEY_KEY) || DEFAULT_APIKEY, ...(opts.headers || {}) };
+      if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+      if (tk) headers['Authorization'] = 'Bearer ' + tk;
+      return fetch(url, {
+        method: opts.method || 'GET',
+        headers,
+        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+      });
+    };
+    let res = await run(tok);
+    if (res.status === 401) {
+      tok = await ensureToken(true);
+      if (tok) res = await run(tok);
+    }
     const text = await res.text();
-    const data = text ? JSON.parse(text) : null;
-    if (!res.ok) throw new Error(data?.error || ('Lỗi ' + res.status));
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+    if (res.status === 401) throw new Error('Chưa xác thực SSO (401). Bấm "Đăng nhập SSO" ở góc trên phải để nhập Bearer JWT.');
+    if (!res.ok) throw new Error(data?.error || data?.message || ('Lỗi HTTP ' + res.status));
     return data;
   }
 
@@ -472,6 +527,26 @@
   document.getElementById('btnQuickNewList').onclick = openNewListModal;
   document.getElementById('btnQuickResolve').onclick = () => switchTab('calculator');
   document.getElementById('btnCmdOpen').onclick = openCmd;
+  document.getElementById('btnAuthStatus').onclick = () => {
+    openModal('Phiên xác thực & Cấu hình Bảng giá', `
+      <div class="row" style="margin-bottom:10px;">
+        <div style="flex:1;"><label>API Key Đơn vị</label><input id="authAk" value="${esc(localStorage.getItem(APIKEY_KEY) || DEFAULT_APIKEY)}" /></div>
+        <div style="flex:1.6;"><label>Bearer JWT Token</label><input id="authTk" value="${esc(getStoredToken())}" placeholder="Dán token từ MiniSSO Portal" /></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn gray sm" id="authCancel">Đóng</button>
+        <button type="button" class="btn sm" id="authSave">Lưu &amp; Tải lại</button>
+      </div>
+    `);
+    document.getElementById('authCancel').onclick = closeModal;
+    document.getElementById('authSave').onclick = () => {
+      localStorage.setItem(APIKEY_KEY, document.getElementById('authAk').value.trim() || DEFAULT_APIKEY);
+      const t = document.getElementById('authTk').value.trim();
+      if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY);
+      closeModal(); updateAuthBtn();
+      loadDash().then(() => { renderSidebar(); renderView(); }).catch(e => flash(e.message, false));
+    };
+  };
   document.getElementById('drawerClose').onclick = closeDrawer;
   document.getElementById('drawerBg').onclick = (e) => { if (e.target.id === 'drawerBg') closeDrawer(); };
   document.getElementById('modalClose').onclick = closeModal;
@@ -483,5 +558,8 @@
     if (e.key === 'Escape') { closeDrawer(); closeModal(); document.getElementById('cmdBg').style.display = 'none'; }
   });
 
-  loadDash().then(() => { renderSidebar(); renderView(); }).catch(e => flash(e.message, false));
+  ensureToken(false)
+    .then(() => { updateAuthBtn(); return loadDash(); })
+    .then(() => { renderSidebar(); renderView(); })
+    .catch(e => { updateAuthBtn(); renderSidebar(); renderView(); flash(e.message, false); });
 })();
