@@ -146,6 +146,62 @@ app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
     return Results.Ok(new { orgId = org.Id, apiKey = org.ApiKey });
 });
 
+// ===== SPA Workflow Endpoints =====
+app.MapGet("/api/spa/dashboard", async (IPricingService svc) => Results.Ok(await svc.DashboardAsync()));
+app.MapGet("/api/spa/pricelists", async (IPricingService svc) => Results.Ok(await svc.ListAsync()));
+
+app.MapPost("/api/spa/pricelists", async (CreateListDto dto, IPricingService svc) =>
+{
+    try { return Results.Ok(await svc.CreateListAsync(dto)); }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+
+app.MapGet("/api/spa/pricelists/{code}/items", async (string code, IPricingService svc) =>
+{
+    var r = await svc.ItemsAsync(code);
+    return r is null ? Results.NotFound(new { error = $"Không tìm thấy bảng giá {code}." }) : Results.Ok(r);
+});
+
+app.MapPost("/api/spa/pricelists/{code}/items", async (string code, SetPriceDto dto, IPricingService svc) =>
+{
+    if (string.IsNullOrWhiteSpace(dto.ItemCode)) return Results.BadRequest(new { error = "Cần mã hàng hóa." });
+    try
+    {
+        var r = await svc.SetPriceAsync(code, dto);
+        return r is null ? Results.NotFound(new { error = $"Không tìm thấy bảng giá {code}." }) : Results.Ok(r);
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+
+app.MapDelete("/api/spa/pricelists/{code}/items/{itemCode}/{tier}", async (string code, string itemCode, string tier, IPricingService svc) =>
+{
+    try
+    {
+        var ok = await svc.DeleteItemAsync(code, itemCode, tier);
+        return ok ? Results.Ok(new { ok = true }) : Results.NotFound(new { error = "Không tìm thấy dòng giá." });
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+
+app.MapPost("/api/spa/pricelists/{code}/activate", async (string code, IPricingService svc) =>
+{
+    var r = await svc.ActivateAsync(code);
+    return r is null ? Results.NotFound(new { error = $"Không tìm thấy bảng giá {code}." }) : Results.Ok(r);
+});
+
+app.MapPost("/api/spa/pricelists/{code}/clone", async (string code, CloneListDto dto, IPricingService svc) =>
+{
+    try
+    {
+        var r = await svc.CloneToDraftAsync(code, dto);
+        return r is null ? Results.NotFound(new { error = $"Không tìm thấy bảng giá {code}." }) : Results.Ok(r);
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+
+app.MapGet("/api/spa/price", async (string item, IPricingService svc, string? tier, string? date) =>
+    Results.Ok(await svc.ResolvePriceAsync(item, tier, date)));
+
 app.Run();
 
 record RegisterOrgDto(string Name);
