@@ -1,5 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Net;
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -25,6 +27,8 @@ builder.Services.AddDbContext<AppDbContext>(o =>
 });
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IPricingService, PricingService>();
+builder.Services.AddHttpClient();
+builder.Services.AddHttpClient("MiniSso", c => { c.Timeout = TimeSpan.FromSeconds(35); });
 
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
@@ -35,6 +39,15 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     {
         ValidateIssuer = true, ValidIssuer = ssoAuthority,
         ValidateAudience = false, ValidateLifetime = true, NameClaimType = "name", RoleClaimType = "role"
+    };
+    o.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = ctx =>
+        {
+            if (string.IsNullOrEmpty(ctx.Token) && ctx.Request.Cookies.TryGetValue("vc_access_token", out var c))
+                ctx.Token = c;
+            return Task.CompletedTask;
+        }
     };
 });
 builder.Services.AddAuthorization();
@@ -57,26 +70,114 @@ app.MapGet("/api/whoami", (ClaimsPrincipal u) => Results.Ok(new
     roles = u.FindAll("role").Select(c => c.Value)
 })).RequireAuthorization();
 
-// Same-origin helper cho giao diện khi chạy kiểm thử SSO cục bộ (http://127.0.0.1 / localhost)
-app.MapGet("/api/auth/sso-token", async (string? sub, string? name, string? role) =>
+// Đăng nhập Email + Mật khẩu qua MiniSSO (Password Grant server-side + cookie HttpOnly)
+app.MapPost("/api/auth/login", async (LoginDto dto, IHttpClientFactory httpFactory, HttpContext ctx) =>
 {
-    if (!ssoAuthority.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase)
-        && !ssoAuthority.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase))
-        return Results.NotFound(new { error = "Chỉ hỗ trợ SSO cục bộ." });
-    try
+    var email = dto.Email?.Trim() ?? "";
+    var password = dto.Password ?? "";
+    if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+        return Results.BadRequest(new { error = "Vui lòng nhập đầy đủ email và mật khẩu." });
+
+    var clientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "service-secret-demo";
+    var baseAuthority = ssoAuthority.TrimEnd('/');
+    var isLocalSso = baseAuthority.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase)
+                  || baseAuthority.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase);
+
+    var http = httpFactory.CreateClient("MiniSso");
+    string? accessToken = null;
+    HttpStatusCode? lastStatus = null;
+    Exception? lastEx = null;
+
+    for (var attempt = 0; attempt < 2; attempt++)
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
-        var uSub = Uri.EscapeDataString(string.IsNullOrWhiteSpace(sub) ? "kien" : sub.Trim());
-        var uName = Uri.EscapeDataString(string.IsNullOrWhiteSpace(name) ? "Kien" : name.Trim());
-        var uRole = Uri.EscapeDataString(string.IsNullOrWhiteSpace(role) ? "admin" : role.Trim());
-        var tok = (await http.GetStringAsync($"{ssoAuthority.TrimEnd('/')}/token?sub={uSub}&name={uName}&role={uRole}&raw=1")).Trim();
-        if (string.IsNullOrWhiteSpace(tok)) return Results.Problem("SSO trả về token rỗng.");
-        return Results.Ok(new { access_token = tok, token_type = "Bearer", authority = ssoAuthority });
+        if (attempt > 0) await Task.Delay(2000);
+        try
+        {
+            using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "password",
+                ["username"] = email,
+                ["password"] = password,
+                ["client_id"] = "fleet-service",
+                ["client_secret"] = clientSecret,
+                ["scope"] = "openid profile email roles api"
+            });
+            using var resp = await http.PostAsync($"{baseAuthority}/oauth/token", form);
+            lastStatus = resp.StatusCode;
+
+            if (resp.StatusCode == HttpStatusCode.NotFound && isLocalSso)
+            {
+                var sub = Uri.EscapeDataString(email);
+                var name = Uri.EscapeDataString(email.Split('@')[0]);
+                var role = Uri.EscapeDataString(email.StartsWith("admin", StringComparison.OrdinalIgnoreCase) ? "Admin" : "Sales");
+                var tok = (await http.GetStringAsync($"{baseAuthority}/token?sub={sub}&name={name}&role={role}&raw=1")).Trim();
+                if (!string.IsNullOrWhiteSpace(tok)) { accessToken = tok; break; }
+            }
+
+            if (resp.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized)
+                return Results.Json(new { error = "Sai email hoặc mật khẩu. Vui lòng kiểm tra lại." }, statusCode: 401);
+
+            if ((int)resp.StatusCode >= 500) continue;
+
+            if (!resp.IsSuccessStatusCode)
+                return Results.Json(new { error = "Không thể xác thực tài khoản với MiniSSO." }, statusCode: 502);
+
+            var body = await resp.Content.ReadAsStringAsync();
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("access_token", out var atEl))
+                accessToken = atEl.GetString();
+            break;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            lastEx = ex;
+        }
     }
-    catch (Exception ex)
+
+    if (string.IsNullOrWhiteSpace(accessToken))
     {
-        return Results.Json(new { error = $"Không kết nối được SSO ({ssoAuthority}): {ex.Message}" }, statusCode: 502);
+        var msg = lastEx != null || (lastStatus.HasValue && (int)lastStatus >= 500)
+            ? "Máy chủ xác thực MiniSSO đang khởi động hoặc tạm gián đoạn. Vui lòng thử lại sau giây lát."
+            : "Không nhận được token hợp lệ từ MiniSSO.";
+        return Results.Json(new { error = msg }, statusCode: 502);
     }
+
+    ctx.Response.Cookies.Append("vc_access_token", accessToken, new CookieOptions
+    {
+        HttpOnly = true,
+        SameSite = SameSiteMode.Lax,
+        Secure = ctx.Request.IsHttps,
+        Expires = DateTimeOffset.UtcNow.AddHours(8),
+        Path = "/"
+    });
+    return Results.Ok(new { access_token = accessToken, token_type = "Bearer", email });
+}).AllowAnonymous();
+
+app.MapPost("/api/auth/logout", (HttpContext ctx) =>
+{
+    ctx.Response.Cookies.Delete("vc_access_token", new CookieOptions
+    {
+        HttpOnly = true,
+        SameSite = SameSiteMode.Lax,
+        Secure = ctx.Request.IsHttps,
+        Path = "/"
+    });
+    return Results.Ok(new { ok = true });
+}).AllowAnonymous();
+
+app.MapGet("/api/auth/session", (HttpContext ctx) =>
+{
+    var u = ctx.User;
+    if (u.Identity?.IsAuthenticated != true)
+        return Results.Ok(new { authenticated = false });
+
+    return Results.Ok(new
+    {
+        authenticated = true,
+        name = u.Identity?.Name ?? u.FindFirst("name")?.Value ?? u.FindFirst("email")?.Value,
+        email = u.FindFirst("email")?.Value,
+        roles = u.FindAll("role").Concat(u.FindAll("roles")).Select(c => c.Value).Distinct().ToArray()
+    });
 }).AllowAnonymous();
 
 app.Use(async (ctx, next) =>
@@ -226,6 +327,9 @@ app.MapGet("/api/spa/price", async (string item, IPricingService svc, string? ti
 
 app.Run();
 
+record LoginDto(string? Email, string? Password);
 record RegisterOrgDto(string Name);
 record ImportPriceRowDto(string? ItemCode, decimal Price);
 record ImportPriceDto(string? Code, string? Name, DateTime? EffectiveFrom, List<ImportPriceRowDto>? Rows);
+
+public partial class Program { }

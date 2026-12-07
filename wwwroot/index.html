@@ -38,7 +38,9 @@
           Portal
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
         </a>
-        <button type="button" class="vc-top-btn" id="btnAuthStatus">Đăng nhập SSO</button>
+        <span class="vc-user-pill" id="userBadge" style="display:none;"></span>
+        <button type="button" class="vc-top-btn" id="btnAuthLogin">Đăng nhập</button>
+        <button type="button" class="vc-top-btn" id="btnAuthLogout" style="display:none;">Đăng xuất</button>
       </div>
     </header>
 
@@ -112,6 +114,43 @@
     <div class="modal cmd-modal">
       <input type="text" class="cmd-input" id="cmdInput" placeholder="Tìm nhanh màn hình hoặc bảng giá..." />
       <div class="cmd-list" id="cmdList"></div>
+    </div>
+  </div>
+
+  <!-- Email + Password Login Modal -->
+  <div class="modal-bg" id="loginModalBg" style="display:none;">
+    <div class="modal login-modal" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
+      <div class="login-hero">
+        <div class="login-hero-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <div>
+          <h2 id="loginModalTitle">Đăng nhập MiniPricing</h2>
+          <p>Xác thực tài khoản doanh nghiệp qua MiniSSO</p>
+        </div>
+      </div>
+      <form class="login-body" id="loginForm" novalidate>
+        <div class="login-err" id="loginError" role="alert" style="display:none;"></div>
+        <div class="login-field">
+          <label for="loginEmail">Email tài khoản</label>
+          <input type="email" id="loginEmail" autocomplete="username" placeholder="vd: admin@minisso.dev" required />
+          <div class="chip-row">
+            <span class="chip-label">Gợi ý:</span>
+            <button type="button" class="chip-btn" data-demo-email="admin@minisso.dev">admin@minisso.dev</button>
+            <button type="button" class="chip-btn" data-demo-email="sales@minisso.dev">sales@minisso.dev</button>
+          </div>
+        </div>
+        <div class="login-field">
+          <label for="loginPassword">Mật khẩu</label>
+          <div class="pwd-wrap">
+            <input type="password" id="loginPassword" autocomplete="current-password" placeholder="Nhập mật khẩu tài khoản" required />
+            <button type="button" class="pwd-toggle" id="btnTogglePwd" aria-label="Hiện hoặc ẩn mật khẩu">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+        <button type="submit" class="btn login-submit" id="btnLoginSubmit">Đăng nhập</button>
+      </form>
     </div>
   </div>
 

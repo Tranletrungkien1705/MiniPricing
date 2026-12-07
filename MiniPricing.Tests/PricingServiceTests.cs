@@ -62,4 +62,16 @@ public class PricingServiceTests
             Assert.Contains("\"tier\":\"Default\"", json);
         }
     }
+
+    [Fact]
+    public async Task Seeder_IsIdempotent_AndSeeds4ListsAnd20PlusItems()
+    {
+        var (db, _, conn) = await NewCtx();
+        using (conn)
+        {
+            await Seeder.SeedAsync(db);
+            Assert.Equal(4, await db.PriceLists.CountAsync());
+            Assert.True(await db.PriceItems.CountAsync() >= 20);
+        }
+    }
 }

@@ -1,44 +1,56 @@
 (function () {
-  const TOKEN_KEY = 'minipricing_token';
+  const TOKEN_KEY = 'minipricing_access_token';
   const APIKEY_KEY = 'minipricing_apikey';
   const DEFAULT_APIKEY = 'demo-pricing';
+  let accessToken = sessionStorage.getItem(TOKEN_KEY) || '';
+  let currentSession = null;
 
-  function getStoredToken() {
-    const qp = new URLSearchParams(location.search).get('token');
-    if (qp) { localStorage.setItem(TOKEN_KEY, qp); return qp; }
-    return localStorage.getItem(TOKEN_KEY) || '';
-  }
-
-  function parseJwt(tok) {
-    try {
-      const p = tok.split('.')[1];
-      return p ? JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/'))) : null;
-    } catch { return null; }
-  }
-
-  function updateAuthBtn() {
-    const p = parseJwt(getStoredToken());
-    const btn = document.getElementById('btnAuthStatus');
-    if (btn) btn.textContent = p ? `${p.name || p.sub || 'Admin'}` : 'Đăng nhập SSO';
-  }
-
-  async function ensureToken(force = false) {
-    if (!force) {
-      const t = getStoredToken(), p = parseJwt(t);
-      if (t && (!p?.exp || p.exp * 1000 > Date.now() + 10000)) return t;
+  function updateAuthUI() {
+    const badge = document.getElementById('userBadge');
+    const btnIn = document.getElementById('btnAuthLogin');
+    const btnOut = document.getElementById('btnAuthLogout');
+    if (currentSession && currentSession.authenticated) {
+      const label = currentSession.name || currentSession.email || 'Người dùng';
+      if (badge) { badge.textContent = label; badge.style.display = 'inline-flex'; }
+      if (btnIn) btnIn.style.display = 'none';
+      if (btnOut) btnOut.style.display = 'inline-flex';
+    } else {
+      if (badge) badge.style.display = 'none';
+      if (btnIn) btnIn.style.display = 'inline-flex';
+      if (btnOut) btnOut.style.display = 'none';
     }
+  }
+
+  function openLoginModal(errMsg) {
+    const bg = document.getElementById('loginModalBg');
+    const errEl = document.getElementById('loginError');
+    if (errMsg) { errEl.textContent = errMsg; errEl.style.display = 'block'; }
+    else { errEl.textContent = ''; errEl.style.display = 'none'; }
+    bg.style.display = 'flex';
+    setTimeout(() => {
+      const emailEl = document.getElementById('loginEmail');
+      if (emailEl && !emailEl.value) emailEl.focus();
+      else document.getElementById('loginPassword')?.focus();
+    }, 30);
+  }
+
+  function closeLoginModal() {
+    document.getElementById('loginModalBg').style.display = 'none';
+  }
+
+  async function checkSession() {
     try {
-      const r = await fetch('/api/auth/sso-token');
+      const r = await fetch('/api/auth/session', { credentials: 'include' });
       if (r.ok) {
-        const j = await r.json();
-        if (j?.access_token) {
-          localStorage.setItem(TOKEN_KEY, j.access_token);
-          updateAuthBtn();
-          return j.access_token;
-        }
+        const s = await r.json();
+        currentSession = s && s.authenticated ? s : null;
+        updateAuthUI();
+        return !!currentSession;
       }
     } catch {}
-    return '';
+    currentSession = null;
+    updateAuthUI();
+    return false;
   }
 
   const MODULES = {
@@ -79,6 +91,7 @@
   function statusBadge(st) {
     if (st === 'Active') return '<span class="badge success">Đang hiệu lực</span>';
     if (st === 'Draft') return '<span class="badge warning">Bản nháp</span>';
+    if (st === 'Scheduled') return '<span class="badge info">Lên lịch</span>';
     return '<span class="badge secondary">Hết hiệu lực</span>';
   }
 
@@ -98,26 +111,26 @@
   }
 
   async function apiReq(url, opts = {}) {
-    let tok = await ensureToken(false);
-    const run = async (tk) => {
-      const headers = { 'X-Api-Key': localStorage.getItem(APIKEY_KEY) || DEFAULT_APIKEY, ...(opts.headers || {}) };
-      if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-      if (tk) headers['Authorization'] = 'Bearer ' + tk;
-      return fetch(url, {
-        method: opts.method || 'GET',
-        headers,
-        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
-      });
-    };
-    let res = await run(tok);
-    if (res.status === 401) {
-      tok = await ensureToken(true);
-      if (tok) res = await run(tok);
-    }
+    const headers = { 'X-Api-Key': localStorage.getItem(APIKEY_KEY) || DEFAULT_APIKEY, ...(opts.headers || {}) };
+    if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (accessToken) headers['Authorization'] = 'Bearer ' + accessToken;
+    const res = await fetch(url, {
+      method: opts.method || 'GET',
+      credentials: 'include',
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+    });
     const text = await res.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = null; }
-    if (res.status === 401) throw new Error('Chưa xác thực SSO (401). Bấm "Đăng nhập SSO" ở góc trên phải để nhập Bearer JWT.');
+    if (res.status === 401) {
+      accessToken = '';
+      sessionStorage.removeItem(TOKEN_KEY);
+      currentSession = null;
+      updateAuthUI();
+      openLoginModal('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+      throw new Error('Phiên làm việc chưa xác thực.');
+    }
     if (!res.ok) throw new Error(data?.error || data?.message || ('Lỗi HTTP ' + res.status));
     return data;
   }
@@ -266,6 +279,7 @@
               <option value="">Tất cả trạng thái</option>
               <option value="Active" ${state.statusFilter === 'Active' ? 'selected' : ''}>Đang hiệu lực</option>
               <option value="Draft" ${state.statusFilter === 'Draft' ? 'selected' : ''}>Bản nháp</option>
+              <option value="Scheduled" ${state.statusFilter === 'Scheduled' ? 'selected' : ''}>Lên lịch</option>
               <option value="Expired" ${state.statusFilter === 'Expired' ? 'selected' : ''}>Hết hiệu lực</option>
             </select>
             <button type="button" class="btn sm" id="btnAddList">+ Tạo bảng giá mới</button>
@@ -527,26 +541,83 @@
   document.getElementById('btnQuickNewList').onclick = openNewListModal;
   document.getElementById('btnQuickResolve').onclick = () => switchTab('calculator');
   document.getElementById('btnCmdOpen').onclick = openCmd;
-  document.getElementById('btnAuthStatus').onclick = () => {
-    openModal('Phiên xác thực & Cấu hình Bảng giá', `
-      <div class="row" style="margin-bottom:10px;">
-        <div style="flex:1;"><label>API Key Đơn vị</label><input id="authAk" value="${esc(localStorage.getItem(APIKEY_KEY) || DEFAULT_APIKEY)}" /></div>
-        <div style="flex:1.6;"><label>Bearer JWT Token</label><input id="authTk" value="${esc(getStoredToken())}" placeholder="Dán token từ MiniSSO Portal" /></div>
-      </div>
-      <div style="display:flex;justify-content:flex-end;gap:8px;">
-        <button type="button" class="btn gray sm" id="authCancel">Đóng</button>
-        <button type="button" class="btn sm" id="authSave">Lưu &amp; Tải lại</button>
-      </div>
-    `);
-    document.getElementById('authCancel').onclick = closeModal;
-    document.getElementById('authSave').onclick = () => {
-      localStorage.setItem(APIKEY_KEY, document.getElementById('authAk').value.trim() || DEFAULT_APIKEY);
-      const t = document.getElementById('authTk').value.trim();
-      if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY);
-      closeModal(); updateAuthBtn();
-      loadDash().then(() => { renderSidebar(); renderView(); }).catch(e => flash(e.message, false));
-    };
+  document.getElementById('btnAuthLogin').onclick = () => openLoginModal();
+  document.getElementById('btnAuthLogout').onclick = async () => {
+    try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }); } catch {}
+    accessToken = '';
+    sessionStorage.removeItem(TOKEN_KEY);
+    currentSession = null;
+    state.dash = null;
+    updateAuthUI();
+    renderView();
+    openLoginModal();
   };
+
+  document.querySelectorAll('[data-demo-email]').forEach(btn => {
+    btn.onclick = () => {
+      const inp = document.getElementById('loginEmail');
+      inp.value = btn.getAttribute('data-demo-email') || '';
+      document.getElementById('loginPassword')?.focus();
+    };
+  });
+
+  document.getElementById('btnTogglePwd').onclick = () => {
+    const pwd = document.getElementById('loginPassword');
+    pwd.type = pwd.type === 'password' ? 'text' : 'password';
+  };
+
+  document.getElementById('loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPassword').value;
+    const errEl = document.getElementById('loginError');
+    const btn = document.getElementById('btnLoginSubmit');
+
+    if (!email || !password) {
+      errEl.textContent = 'Vui lòng nhập đầy đủ email và mật khẩu.';
+      errEl.style.display = 'block';
+      return;
+    }
+
+    errEl.style.display = 'none';
+    btn.disabled = true;
+    btn.innerHTML = '<span class="vc-spin"></span> <span>Đang xác thực tài khoản...</span>';
+
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch {}
+      if (!res.ok) {
+        errEl.textContent = data?.error || 'Sai email hoặc mật khẩu. Vui lòng kiểm tra lại.';
+        errEl.style.display = 'block';
+        return;
+      }
+      if (data?.access_token) {
+        accessToken = data.access_token;
+        sessionStorage.setItem(TOKEN_KEY, accessToken);
+      }
+      document.getElementById('loginPassword').value = '';
+      closeLoginModal();
+      await checkSession();
+      await loadDash();
+      renderSidebar();
+      renderView();
+      flash(`Xin chào ${currentSession?.name || email} — Đã đăng nhập thành công.`);
+    } catch {
+      errEl.textContent = 'Không thể kết nối đến máy chủ. Vui lòng thử lại.';
+      errEl.style.display = 'block';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Đăng nhập';
+    }
+  };
+
   document.getElementById('drawerClose').onclick = closeDrawer;
   document.getElementById('drawerBg').onclick = (e) => { if (e.target.id === 'drawerBg') closeDrawer(); };
   document.getElementById('modalClose').onclick = closeModal;
@@ -558,8 +629,25 @@
     if (e.key === 'Escape') { closeDrawer(); closeModal(); document.getElementById('cmdBg').style.display = 'none'; }
   });
 
-  ensureToken(false)
-    .then(() => { updateAuthBtn(); return loadDash(); })
-    .then(() => { renderSidebar(); renderView(); })
-    .catch(e => { updateAuthBtn(); renderSidebar(); renderView(); flash(e.message, false); });
+  checkSession().then(async (ok) => {
+    renderSidebar();
+    if (ok) {
+      try {
+        await loadDash();
+        renderView();
+      } catch (e) {
+        renderView();
+        flash(e.message, false);
+      }
+    } else {
+      document.getElementById('mainView').innerHTML = `
+        <div class="card" style="text-align:center;padding:42px 24px;">
+          <h2 class="card-title" style="margin-bottom:8px;">Yêu cầu đăng nhập</h2>
+          <p class="muted" style="margin-bottom:16px;">Vui lòng đăng nhập bằng tài khoản MiniSSO để quản trị bảng giá &amp; tra cứu đơn giá hiệu lực.</p>
+          <button type="button" class="btn" id="btnPromptLogin">Đăng nhập ngay</button>
+        </div>`;
+      document.getElementById('btnPromptLogin').onclick = () => openLoginModal();
+      openLoginModal();
+    }
+  });
 })();
