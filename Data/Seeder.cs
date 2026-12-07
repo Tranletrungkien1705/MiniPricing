@@ -121,5 +121,84 @@ public static class Seeder
             }
         }
         if (itemsChanged) await db.SaveChangesAsync();
+
+        await SeedRichEnterpriseDataAsync(db);
+    }
+
+    /// <summary>Backfill idempotent ma trận giá đa kênh (Retail TikTok/Shopee, B2B MOQ 20/50/200, Showroom &amp; Floor-Guardrail biên lợi nhuận).</summary>
+    public static async Task SeedRichEnterpriseDataAsync(AppDbContext db)
+    {
+        var org = TenantContext.DefaultOrgId;
+
+        var listByCode = (await db.PriceLists.Where(p => p.OrgId == org).ToListAsync())
+            .GroupBy(p => p.Code, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        var enterpriseMatrix = new (string ListCode, string ItemCode, string Tier, decimal Price)[]
+        {
+            // Retail TikTok / Shopee (PL-2026-Q2 Active)
+            ("PL-2026-Q2", "DEN-MAN-HINH-PRO", "Retail-TikTok", 790_000m),
+            ("PL-2026-Q2", "DEN-MAN-HINH-PRO", "Retail-Shopee", 815_000m),
+            ("PL-2026-Q2", "HUB-USBC-8IN1", "Retail-TikTok", 549_000m),
+            ("PL-2026-Q2", "HUB-USBC-8IN1", "Retail-Shopee", 569_000m),
+            ("PL-2026-Q2", "GIA-DO-DUAL-ARM", "Retail-TikTok", 1_190_000m),
+            ("PL-2026-Q2", "GIA-DO-DUAL-ARM", "Retail-Shopee", 1_240_000m),
+            ("PL-2026-Q2", "BINH-GIU-NHIET-500", "Retail-TikTok", 249_000m),
+
+            // B2B Wholesale MOQ 20 / 50 / 200 (PL-2026-Q2 Active)
+            ("PL-2026-Q2", "DEN-MAN-HINH-PRO", "B2B-MOQ20", 640_000m),
+            ("PL-2026-Q2", "DEN-MAN-HINH-PRO", "B2B-MOQ50", 590_000m),
+            ("PL-2026-Q2", "DEN-MAN-HINH-PRO", "B2B-MOQ200", 535_000m),
+            ("PL-2026-Q2", "HUB-USBC-8IN1", "B2B-MOQ20", 435_000m),
+            ("PL-2026-Q2", "HUB-USBC-8IN1", "B2B-MOQ50", 395_000m),
+            ("PL-2026-Q2", "HUB-USBC-8IN1", "B2B-MOQ200", 360_000m),
+            ("PL-2026-Q2", "QUA-TANG-B2B-SET", "B2B-MOQ20", 450_000m),
+            ("PL-2026-Q2", "QUA-TANG-B2B-SET", "B2B-MOQ50", 410_000m),
+            ("PL-2026-Q2", "QUA-TANG-B2B-SET", "B2B-MOQ200", 370_000m),
+
+            // Dealer / Showroom VIP Pricing
+            ("PL-2026-Q2", "PT-MAPHANH-GOM", "Default", 2_450_000m),
+            ("PL-2026-Q2", "PT-MAPHANH-GOM", "Dealer", 2_080_000m),
+            ("PL-2026-Q2", "PT-MAPHANH-GOM", "Showroom-VIP", 1_950_000m),
+            ("PL-2026-Q2", "PT-LOC-GIO-SF", "Dealer", 580_000m),
+            ("PL-2026-Q2", "PT-LOC-GIO-SF", "Showroom-VIP", 540_000m),
+
+            // Margin Guardrails (Floor-Guardrail — giá sàn tối thiểu bảo vệ biên lợi nhuận)
+            ("PL-2026-Q2", "DEN-MAN-HINH-PRO", "Floor-Guardrail", 485_000m),
+            ("PL-2026-Q2", "HUB-USBC-8IN1", "Floor-Guardrail", 325_000m),
+            ("PL-2026-Q2", "QUA-TANG-B2B-SET", "Floor-Guardrail", 340_000m),
+            ("PL-2026-Q2", "HY-CRE-PRE", "Floor-Guardrail", 598_000_000m),
+            ("PL-2026-Q2", "HY-TUC-SPE", "Floor-Guardrail", 792_000_000m),
+            ("PL-2026-Q3", "DEN-MAN-HINH-PRO", "Floor-Guardrail", 495_000m),
+            ("PL-2026-Q3", "HUB-USBC-8IN1", "Retail-TikTok", 559_000m)
+        };
+
+        var existingKeys = (await db.PriceItems
+            .Where(i => i.OrgId == org)
+            .Select(i => new { i.PriceListId, i.ItemCode, i.Tier })
+            .ToListAsync())
+            .Select(i => $"{i.PriceListId}|{i.ItemCode.ToUpperInvariant()}|{i.Tier.ToUpperInvariant()}")
+            .ToHashSet();
+
+        var changed = false;
+        foreach (var (listCode, itemCode, tier, price) in enterpriseMatrix)
+        {
+            if (!listByCode.TryGetValue(listCode, out var pl)) continue;
+            var key = $"{pl.Id}|{itemCode.ToUpperInvariant()}|{tier.ToUpperInvariant()}";
+            if (!existingKeys.Contains(key))
+            {
+                db.PriceItems.Add(new PriceItem
+                {
+                    OrgId = org,
+                    PriceListId = pl.Id,
+                    ItemCode = itemCode,
+                    Tier = tier,
+                    Price = price
+                });
+                existingKeys.Add(key);
+                changed = true;
+            }
+        }
+        if (changed) await db.SaveChangesAsync();
     }
 }
