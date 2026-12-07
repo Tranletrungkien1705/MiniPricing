@@ -139,6 +139,44 @@
     state.dash = await apiReq('/api/spa/dashboard');
   }
 
+  async function downloadBinary(url, fallbackFilename, openPreview) {
+    const headers = { 'X-Api-Key': localStorage.getItem(APIKEY_KEY) || DEFAULT_APIKEY };
+    if (accessToken) headers['Authorization'] = 'Bearer ' + accessToken;
+    const res = await fetch(url, { method: 'GET', credentials: 'include', headers });
+    if (res.status === 401) {
+      accessToken = '';
+      sessionStorage.removeItem(TOKEN_KEY);
+      currentSession = null;
+      updateAuthUI();
+      openLoginModal('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+      throw new Error('Phiên làm việc chưa xác thực.');
+    }
+    if (!res.ok) throw new Error('Không thể xuất tệp (HTTP ' + res.status + ').');
+
+    const blob = await res.blob();
+    const disp = res.headers.get('Content-Disposition') || '';
+    const m = /filename\*?=(?:UTF-8'')?["']?([^"';\n]+)["']?/i.exec(disp);
+    const filename = m ? decodeURIComponent(m[1]) : fallbackFilename;
+    const blobUrl = URL.createObjectURL(blob);
+
+    if (openPreview) {
+      const win = window.open(blobUrl, '_blank');
+      if (!win) {
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = filename;
+        a.click();
+      }
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    } else {
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+    }
+  }
+
   function renderSidebar() {
     const mod = MODULES[state.tab] || MODULES.overview;
     document.getElementById('sidebarTitle').textContent = mod.title;
@@ -538,6 +576,17 @@
     document.getElementById('vcSidebar').classList.toggle('collapsed', state.collapsed);
   };
   document.getElementById('sidebarSearch').oninput = (e) => { state.subFilter = e.target.value; renderSidebar(); };
+  document.getElementById('btnExportXlsx').onclick = async () => {
+    try {
+      await downloadBinary('/api/v1/export/pricing.xlsx', 'minipricing-bieu-gia-2026.xlsx', false);
+      flash('Đã xuất biểu giá Excel (.xlsx) thành công.');
+    } catch (e) { flash(e.message, false); }
+  };
+  document.getElementById('btnExportPdf').onclick = async () => {
+    try {
+      await downloadBinary('/api/v1/export/pricing.pdf', 'minipricing-bang-gia-chinh-sach-2026.pdf', true);
+    } catch (e) { flash(e.message, false); }
+  };
   document.getElementById('btnQuickNewList').onclick = openNewListModal;
   document.getElementById('btnQuickResolve').onclick = () => switchTab('calculator');
   document.getElementById('btnCmdOpen').onclick = openCmd;

@@ -9,8 +9,10 @@ using Microsoft.IdentityModel.Tokens;
 using MiniPricing.Data;
 using MiniPricing.Models;
 using MiniPricing.Services;
+using QuestPDF.Infrastructure;
 using Serilog;
 
+QuestPDF.Settings.License = LicenseType.Community;
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 FleetObs.ConfigureLogger("minipricing");
@@ -28,6 +30,7 @@ builder.Services.AddDbContext<AppDbContext>(o =>
 });
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IPricingService, PricingService>();
+builder.Services.AddSingleton<ExportService>();
 builder.Services.AddHttpClient();
 builder.Services.AddHttpClient("MiniSso", c => { c.Timeout = TimeSpan.FromSeconds(35); });
 
@@ -332,6 +335,26 @@ app.MapPost("/api/spa/pricelists/{code}/clone", async (string code, CloneListDto
 
 app.MapGet("/api/spa/price", async (string item, IPricingService svc, string? tier, string? date) =>
     Results.Ok(await svc.ResolvePriceAsync(item, tier, date))).RequireAuthorization();
+
+// ===== Xuất Excel (.xlsx) & PDF (.pdf) =====
+
+app.MapGet("/api/v1/export/pricing.xlsx", async (AppDbContext db, ITenantContext tc, ExportService exp) =>
+{
+    var bytes = await exp.BuildPricingExcelAsync(db, tc.OrgId);
+    return Results.File(
+        bytes,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        $"minipricing-bieu-gia-2026-{DateTime.Now:yyyyMMdd}.xlsx");
+}).RequireAuthorization();
+
+app.MapGet("/api/v1/export/pricing.pdf", async (AppDbContext db, ITenantContext tc, ExportService exp) =>
+{
+    var bytes = await exp.BuildPricingPdfAsync(db, tc.OrgId);
+    return Results.File(
+        bytes,
+        "application/pdf",
+        $"minipricing-bang-gia-chinh-sach-2026-{DateTime.Now:yyyyMMdd}.pdf");
+}).RequireAuthorization();
 
 app.Run();
 
