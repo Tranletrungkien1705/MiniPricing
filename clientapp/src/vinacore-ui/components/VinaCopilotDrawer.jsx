@@ -66,8 +66,8 @@ export function VinaCopilotDrawer({
   const effectiveBotName = meta?.persona?.botName || botName;
   const effectiveRole = meta?.actorRoles?.length ? meta.actorRoles.join(', ') : roleLabel;
   const effectiveProvider = meta?.activeProvider
-    ? (meta.activeProvider === 'gemini'
-        ? 'Gemini'
+    ? (meta.activeProvider === 'gemini' || meta.activeProvider === 'gemini-gateway'
+        ? 'Gemini 3.5 Flash'
         : meta.activeProvider === 'openai'
           ? 'OpenAI'
           : 'Tiếng Việt nội bộ')

@@ -77,11 +77,12 @@ builder.Services.AddVinaCorePlatform(opts =>
     opts.ConnectionString = Environment.GetEnvironmentVariable("CONNECTION_STRING")
         ?? builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=minipricing.db";
     opts.SystemCode = "MiniPricing";
+    opts.GeminiModel = Environment.GetEnvironmentVariable("GEMINI_MODEL") ?? VinaGeminiOpenAiClient.DefaultGeminiModel;
     opts.Persona = new VinaCopilotPersona(
         BotName: "PricingCopilot",
         SystemCode: "MiniPricing",
         RoleTitle: "Pricing Analyst · Sales Manager · Admin",
-        WelcomeMessage: "Xin chào! Tôi là PricingCopilot — hỗ trợ tra cứu giá SKU đa kênh, mô phỏng thác biên lợi nhuận & hòa vốn, kiểm tra cảnh báo đối thủ phá giá và tạo đề nghị Deal Desk (qua Thẻ Xác Nhận).",
+        WelcomeMessage: "Xin chào! Tôi là PricingCopilot (Gemini 3.5 Flash AI) — trợ lý Quản trị Giá & Bảo vệ Biên theo luồng 7 bước. Tôi hỗ trợ tra cứu giá SKU đa kênh, mô phỏng thác biên & hòa vốn, kiểm tra cảnh báo đối thủ phá giá và tạo đề nghị Deal Desk (qua Thẻ Xác Nhận).",
         SuggestedPrompts:
         [
             "Tra giá SKU DEN-MAN-HINH-PRO trên kênh TIKTOK",
@@ -89,7 +90,7 @@ builder.Services.AddVinaCorePlatform(opts =>
             "Danh sách cảnh báo đối thủ bán phá giá dưới giá sàn",
             "Tạo phiếu ngoại lệ Deal Desk cho QUA-TANG-B2B-SET giá 390.000đ"
         ],
-        SystemInstruction: "Luôn kiểm tra Margin Guardrail và yêu cầu Thẻ Xác Nhận trước khi ghi phiếu Deal Desk vào DB.");
+        SystemInstruction: "Bạn là PricingCopilot vận hành trên Gemini 3.5 Flash. Luôn kiểm tra Margin Guardrail và yêu cầu Thẻ Xác Nhận trước khi ghi phiếu Deal Desk vào DB.");
     opts.ResolveActor = http =>
     {
         var actor = VinaCopilotEndpoints.DefaultResolveActor(http, null);

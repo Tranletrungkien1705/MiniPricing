@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { apiFetch, fmtDate, fmtPct, fmtVnd } from '../api';
+import { VinaWorkflowMap } from '../vinacore-ui';
 
 export function statusBadgeClass(st) {
   switch (st) {
@@ -14,7 +15,8 @@ export function statusBadgeClass(st) {
   }
 }
 
-export default function OverviewPage({ session, toast }) {
+export default function OverviewPage({ session, toast, refreshTick = 0 }) {
+  const navigate = useNavigate();
   const [dash, setDash] = useState(null);
   const [sku, setSku] = useState('DEN-MAN-HINH-PRO');
   const [tier, setTier] = useState('Retail-TikTok');
@@ -24,7 +26,84 @@ export default function OverviewPage({ session, toast }) {
   useEffect(() => {
     if (!session?.authenticated) return;
     apiFetch('/api/spa/dashboard').then(setDash).catch((e) => toast(e.message, 'error'));
-  }, [session?.authenticated]);
+  }, [session?.authenticated, refreshTick]);
+
+  const workflowSteps = useMemo(() => {
+    const pendingApprove = (dash?.pendingApprovalLists || 0) + (dash?.pendingOverridesCount || 0);
+    const leaks = (dash?.floorBreachCount || 0) + (dash?.warningCount || 0);
+    const draftCount = (dash?.draftLists || 0) + (dash?.simulatedLists || 0);
+    return [
+      {
+        id: 'b1', stepNo: 1, phase: 'input',
+        title: 'Danh mục SKU, Giá vốn & Phí Sàn 2026',
+        subtitle: 'Chuẩn hóa Landed Cost, thuế GTGT & biểu phí sàn Shopee/TikTok/B2B.',
+        role: 'Sản phẩm',
+        count: dash ? `${dash.distinctSkus} SKU · ${dash.channelFeesCount ?? dash.channelSummary?.length ?? 0} kênh` : '—',
+        to: '/masters/product-costs'
+      },
+      {
+        id: 'b2', stepNo: 2, phase: 'input',
+        title: 'Thiết lập Sàn biên & Quy tắc MarginGuard',
+        subtitle: 'Đặt ngưỡng sàn tối thiểu & vùng cảnh báo chống bán lỗ theo kênh.',
+        role: 'Tài chính',
+        count: dash ? dash.guardrailRulesCount : '—',
+        countLabel: 'quy tắc',
+        to: '/masters/guardrails'
+      },
+      {
+        id: 'b3', stepNo: 3, phase: 'process',
+        title: 'Xây dựng Bảng giá Đa kênh & Bậc số lượng',
+        subtitle: 'Soạn bảng giá Draft theo hạng đại lý/sàn & bậc sản lượng MOQ.',
+        role: 'Pricing',
+        count: dash ? dash.totalLists : '—',
+        countLabel: draftCount > 0 ? `(${draftCount} đang soạn)` : 'bảng giá',
+        pendingCount: draftCount > 0 ? draftCount : undefined,
+        to: '/pricelists'
+      },
+      {
+        id: 'b4', stepNo: 4, phase: 'process',
+        title: 'Mô phỏng What-If & So sánh Diff',
+        subtitle: 'Kiểm tra Price Waterfall, co giãn cầu & phát hiện biến động ≥ 25%.',
+        role: 'Pricing',
+        count: dash ? `${dash.avgNetMarginPct}%` : '—',
+        countLabel: 'biên ròng TB',
+        to: '/simulator?tab=waterfall'
+      },
+      {
+        id: 'b5', stepNo: 5, phase: 'approve',
+        title: 'Trình duyệt Bảng giá Maker-Checker L1/L2',
+        subtitle: 'Duyệt bảng giá PendingApproval & phiếu ngoại lệ Deal Desk theo SLA.',
+        role: 'Ban GĐ',
+        count: pendingApprove,
+        countLabel: pendingApprove > 0 ? 'chờ duyệt' : 'đã duyệt',
+        pendingCount: pendingApprove,
+        status: pendingApprove > 0 ? 'warn' : 'ok',
+        to: '/approvals?tab=queue'
+      },
+      {
+        id: 'b6', stepNo: 6, phase: 'finance',
+        title: 'Kích hoạt & Repricing Tự động',
+        subtitle: 'Vận hành bảng giá Active, quy tắc bám giá & đồng bộ Outbox đa kênh.',
+        role: 'Vận hành',
+        count: dash ? dash.activeLists : '—',
+        countLabel: dash?.outboxPendingCount ? `(${dash.outboxPendingCount} outbox)` : 'đang bật',
+        pendingCount: dash?.outboxPendingCount > 0 ? dash.outboxPendingCount : undefined,
+        status: dash?.outboxPendingCount > 0 ? 'warn' : 'ok',
+        to: '/repricing?tab=rules'
+      },
+      {
+        id: 'b7', stepNo: 7, phase: 'done',
+        title: 'Price Waterfall & Cảnh báo Rò rỉ Biên',
+        subtitle: 'Giám sát vi phạm giá sàn, cảnh báo Price-War đối thủ & Audit giá.',
+        role: 'Quản lý',
+        count: leaks,
+        countLabel: leaks > 0 ? 'cảnh báo biên' : 'an toàn',
+        pendingCount: leaks > 0 ? leaks : undefined,
+        status: (dash?.floorBreachCount || 0) > 0 ? 'danger' : leaks > 0 ? 'warn' : 'ok',
+        to: '/reports?tab=violations'
+      }
+    ];
+  }, [dash]);
 
   async function quickLookup(e) {
     e.preventDefault();
@@ -53,6 +132,14 @@ export default function OverviewPage({ session, toast }) {
 
   return (
     <div>
+      <VinaWorkflowMap
+        title="Chu trình Quản trị Giá Đa kênh & Bảo vệ Biên MarginGuard (7 Bước)"
+        subtitle="Từ Giá vốn SKU & Phí Sàn → Quy tắc Sàn biên → Bảng giá MOQ → Mô phỏng What-If → Duyệt L1/L2 → Repricing Tự động → Waterfall & Cảnh báo Rò rỉ Biên."
+        steps={workflowSteps}
+        activeStepId={dash?.pendingApprovalLists > 0 || dash?.pendingOverridesCount > 0 ? 'b5' : dash?.floorBreachCount > 0 ? 'b7' : 'b4'}
+        onSelectStep={(step) => step?.to && navigate(step.to)}
+      />
+
       <div className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-label">Bảng giá đang hiệu lực</div>
@@ -89,6 +176,27 @@ export default function OverviewPage({ session, toast }) {
           </div>
         </div>
       </div>
+
+      {dash && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <div className="toolbar" style={{ marginBottom: 8 }}>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 14.5 }}>
+                Thác Giá &amp; Kiểm soát Rò rỉ Biên (Price Waterfall &amp; Guardrail Bridge)
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                Giá niêm yết (VAT) → Doanh thu trước VAT − (Phí Sàn + Thanh toán + Freeship + RTO) − Giá vốn Landed = Biên ròng thực (So sánh Giá sàn MarginGuard)
+              </div>
+            </div>
+            <div className="toolbar-group">
+              <span className="badge badge-ok">Đạt chuẩn: {dash.healthyCount}</span>
+              <span className="badge badge-warn">Cảnh báo: {dash.warningCount}</span>
+              <span className="badge badge-danger">Vi phạm sàn: {dash.floorBreachCount}</span>
+              <Link to="/reports?tab=violations" className="btn btn-sm">Soi Rò rỉ Biên →</Link>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="grid-2" style={{ marginBottom: 16 }}>
         <div className="card">

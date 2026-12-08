@@ -1,9 +1,15 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { apiFetch, downloadBinary, fmtDate, fmtPct, fmtVnd } from '../api';
 import { statusBadgeClass } from './OverviewPage';
 
 export default function ApprovalsPage({ toast }) {
-  const [tab, setTab] = useState('queue');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState(searchParams.get('tab') || 'queue');
+  useEffect(() => {
+    const t = searchParams.get('tab');
+    if (t && ['queue', 'matrix'].includes(t)) setTab(t);
+  }, [searchParams]);
   const [lists, setLists] = useState([]);
   const [overrides, setOverrides] = useState([]);
   const [matrix, setMatrix] = useState([]);

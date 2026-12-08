@@ -1,8 +1,14 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { apiFetch, downloadBinary, fmtPct, fmtVnd } from '../api';
 
 export default function SimulatorPage({ toast }) {
-  const [tab, setTab] = useState('waterfall');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState(searchParams.get('tab') || 'waterfall');
+  useEffect(() => {
+    const t = searchParams.get('tab');
+    if (t && ['waterfall', 'elasticity'].includes(t)) setTab(t);
+  }, [searchParams]);
   const [skus, setSkus] = useState([]);
   const [channels, setChannels] = useState([]);
   const [tiers, setTiers] = useState([]);

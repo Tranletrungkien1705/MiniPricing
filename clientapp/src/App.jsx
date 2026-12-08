@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { apiFetch } from './api';
 import Layout from './components/Layout';
-import { submitVinaConsent, VinaConsentCheckbox, VinaCopilotDrawer } from './vinacore-ui';
+import { submitVinaConsent, VinaConsentCheckbox, VinaCopilotDrawer, VinaWorkflowMap } from './vinacore-ui';
 import OverviewPage from './pages/OverviewPage';
 import PriceListsPage from './pages/PriceListsPage';
 import SimulatorPage from './pages/SimulatorPage';
@@ -161,19 +161,36 @@ export default function App() {
         {!session.checked ? (
           <div className="card">Đang kiểm tra phiên đăng nhập...</div>
         ) : !session.authenticated ? (
-          <div className="card" style={{ maxWidth: 540, margin: '36px auto' }}>
-            <h2 style={{ marginTop: 0 }}>MiniPricing Enterprise</h2>
-            <p style={{ color: 'var(--muted)' }}>
-              Hệ thống Quản trị Bảng giá Đa tầng, Biểu phí Kênh 2026 &amp; Bảo vệ Biên Lợi nhuận.
-              Vui lòng đăng nhập qua MiniSSO để tiếp tục.
-            </p>
-            <button type="button" className="btn btn-primary" onClick={() => setLoginOpen(true)}>
-              Đăng nhập bằng Email &amp; Mật khẩu
-            </button>
-          </div>
+          <>
+            <VinaWorkflowMap
+              title="Chu trình Quản trị Giá Đa kênh & Bảo vệ Biên (7 Bước)"
+              subtitle="Đăng nhập qua MiniSSO để xem số liệu trực tiếp và thao tác từng bước từ Giá vốn → Guardrail → Bảng giá → Mô phỏng → Duyệt L1/L2 → Repricing → Waterfall BI."
+              steps={[
+                { id: 'b1', stepNo: 1, phase: 'input', title: 'Danh mục SKU, Giá vốn & Phí Sàn 2026', subtitle: 'Chuẩn hóa Landed Cost, thuế VAT và biểu phí TikTok/Shopee/B2B.', role: 'Sản phẩm' },
+                { id: 'b2', stepNo: 2, phase: 'input', title: 'Thiết lập Sàn biên & Quy tắc MarginGuard', subtitle: 'Khóa biên tối thiểu & ngưỡng cảnh báo theo từng kênh.', role: 'Tài chính' },
+                { id: 'b3', stepNo: 3, phase: 'process', title: 'Xây dựng Bảng giá Đa kênh & Bậc số lượng', subtitle: 'Thiết kế bảng giá theo hạng khách & bậc MOQ tự động.', role: 'Pricing' },
+                { id: 'b4', stepNo: 4, phase: 'process', title: 'Mô phỏng What-If & So sánh Diff', subtitle: 'Kiểm tra Waterfall, co giãn cầu & phát hiện biến động đột biến.', role: 'Pricing' },
+                { id: 'b5', stepNo: 5, phase: 'approve', title: 'Trình duyệt Bảng giá Maker-Checker L1/L2', subtitle: 'Phê duyệt bảng giá & Deal Desk theo ma trận SLA.', role: 'Ban GĐ' },
+                { id: 'b6', stepNo: 6, phase: 'finance', title: 'Kích hoạt & Repricing Tự động', subtitle: 'Chạy quy tắc Repricing, cầu chì chống phá giá & đồng bộ Outbox.', role: 'Vận hành' },
+                { id: 'b7', stepNo: 7, phase: 'done', title: 'Price Waterfall & Cảnh báo Rò rỉ Biên', subtitle: 'Theo dõi SKU dưới sàn, chỉ số PPI đối thủ & Audit giá.', role: 'Quản lý' }
+              ]}
+              activeStepId="b1"
+              onSelectStep={() => setLoginOpen(true)}
+            />
+            <div className="card" style={{ maxWidth: 540, margin: '18px auto' }}>
+              <h2 style={{ marginTop: 0 }}>MiniPricing Enterprise</h2>
+              <p style={{ color: 'var(--muted)' }}>
+                Hệ thống Quản trị Bảng giá Đa tầng, Biểu phí Kênh 2026 &amp; Bảo vệ Biên Lợi nhuận.
+                Vui lòng đăng nhập qua MiniSSO để tiếp tục.
+              </p>
+              <button type="button" className="btn btn-primary" onClick={() => setLoginOpen(true)}>
+                Đăng nhập bằng Email &amp; Mật khẩu
+              </button>
+            </div>
+          </>
         ) : (
           <Routes>
-            <Route path="/" element={<OverviewPage session={session} toast={toast} />} />
+            <Route path="/" element={<OverviewPage session={session} toast={toast} refreshTick={refreshTick} />} />
             <Route path="/pricelists" element={<PriceListsPage toast={toast} />} />
             <Route path="/version-diff" element={<VersionDiffImportPage toast={toast} />} />
             <Route path="/simulator" element={<SimulatorPage toast={toast} />} />
@@ -293,13 +310,14 @@ export default function App() {
         key={session?.authenticated ? 'auth' : 'guest'}
         botName="PricingCopilot"
         roleLabel={session?.roles?.length ? session.roles.join(', ') : 'Pricing Analyst · Sales Manager · Admin'}
+        providerLabel="Gemini 3.5 Flash"
         suggestedPrompts={[
           'Tra giá SKU DEN-MAN-HINH-PRO trên kênh TIKTOK',
           'Mô phỏng biên lợi nhuận và điểm hòa vốn DEN-MAN-HINH-PRO kênh TIKTOK',
           'Danh sách cảnh báo đối thủ bán phá giá dưới giá sàn',
           'Tạo phiếu ngoại lệ Deal Desk cho QUA-TANG-B2B-SET giá 390.000đ'
         ]}
-        welcomeMessage="Xin chào! Tôi là PricingCopilot — tra cứu giá SKU đa kênh, mô phỏng điểm hòa vốn, cảnh báo phá giá và tạo phiếu Deal Desk (luôn có Thẻ Xác Nhận)."
+        welcomeMessage="Xin chào! Tôi là PricingCopilot (Gemini 3.5 Flash AI) — trợ lý Quản trị Giá & Bảo vệ Biên theo luồng 7 bước. Tôi hỗ trợ tra cứu giá SKU đa kênh, mô phỏng điểm hòa vốn, cảnh báo phá giá và tạo phiếu Deal Desk (luôn có Thẻ Xác Nhận)."
         onActionConfirmed={() => {
           setRefreshTick((t) => t + 1);
           refreshSession();

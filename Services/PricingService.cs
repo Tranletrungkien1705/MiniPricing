@@ -133,6 +133,11 @@ public sealed class PricingService(AppDbContext db, ITenantContext tenant) : IPr
         var overrides = await db.PriceOverrideRequests.Where(x => x.OrgId == Org).ToListAsync();
         var channels = await db.SalesChannelFees.Where(x => x.OrgId == Org && x.IsActive).ToListAsync();
         var guardrails = await db.MarginGuardrails.Where(x => x.OrgId == Org && x.IsActive).ToListAsync();
+        var customerTiersCount = await db.CustomerTiers.CountAsync(x => x.OrgId == Org);
+        var repricingRulesCount = await db.DynamicPricingRules.CountAsync(x => x.OrgId == Org && x.IsActive);
+        var outboxPendingCount = await db.PriceSyncOutboxes.CountAsync(x => x.OrgId == Org && x.Status != "Acked");
+        var taxRulesCount = await db.TaxRules.CountAsync(x => x.OrgId == Org);
+        var promotionsCount = await db.PromotionCampaigns.CountAsync(x => x.OrgId == Org && x.IsActive);
 
         var activeListIds = lists.Where(l => l.Status == "Active").Select(l => l.Id).ToHashSet();
         var activeItems = items.Where(i => activeListIds.Contains(i.PriceListId)).ToList();
@@ -207,6 +212,12 @@ public sealed class PricingService(AppDbContext db, ITenantContext tenant) : IPr
             circuitBreakerCount = competitors.Count(c => c.CircuitBreakerTriggered),
             pendingOverridesCount = overrides.Count(o => o.Status is "PendingL1" or "PendingL2"),
             guardrailRulesCount = guardrails.Count,
+            channelFeesCount = channels.Count,
+            customerTiersCount,
+            repricingRulesCount,
+            outboxPendingCount,
+            taxRulesCount,
+            promotionsCount,
             tierBreakdown,
             channelSummary,
             lists = listDtos

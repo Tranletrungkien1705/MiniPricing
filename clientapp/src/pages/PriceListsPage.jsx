@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { apiFetch, fmtDate, fmtDateInput, fmtPct, fmtVnd } from '../api';
 import MasterTable from '../components/MasterTable';
 import { statusBadgeClass } from './OverviewPage';
@@ -13,14 +14,21 @@ function guardrailBadge(status) {
 }
 
 export default function PriceListsPage({ toast }) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [lists, setLists] = useState([]);
   const [skus, setSkus] = useState([]);
   const [tiers, setTiers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || '');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
+
+  useEffect(() => {
+    const s = searchParams.get('status') || '';
+    setStatusFilter(s);
+    setPage(1);
+  }, [searchParams]);
 
   const [selectedCode, setSelectedCode] = useState(null);
   const [detail, setDetail] = useState(null);

@@ -4,28 +4,38 @@ import { downloadBinary } from '../api';
 
 const NAV_GROUPS = [
   {
-    label: 'Điều hành & Định giá',
+    label: '1. Giá vốn, Phí Sàn & Sàn biên (B1–B2)',
     items: [
-      { to: '/', label: 'Tổng quan Điều hành', end: true },
-      { to: '/pricelists', label: 'Bảng giá & Vòng đời' },
-      { to: '/version-diff', label: 'So sánh & Import Hàng loạt' },
-      { to: '/simulator', label: 'Mô phỏng Giá & Co giãn' },
-      { to: '/repricing', label: 'Repricing & Outbox Tự động' },
-      { to: '/competitors', label: 'Đối chiếu Đối thủ & Price-War', badgeKey: 'alerts' },
-      { to: '/approvals', label: 'Phê duyệt, Deal Desk & SLA', badgeKey: 'approvals' },
-      { to: '/reports', label: 'Báo cáo BI & Kiểm toán' }
+      { to: '/', label: 'Tổng quan & Luồng 7 Bước', end: true },
+      { to: '/masters/product-costs', label: 'SKU & Giá vốn Chuẩn (Landed)' },
+      { to: '/masters/channel-fees', label: 'Kênh bán & Biểu phí Sàn 2026' },
+      { to: '/masters/tax-rules', label: 'Thuế GTGT & TT78 2026' },
+      { to: '/masters/guardrails', label: 'Ngưỡng Bảo vệ Biên (Guardrails)' }
     ]
   },
   {
-    label: 'Danh mục Master Data',
+    label: '2. Bảng giá, MOQ & Mô phỏng (B3–B4)',
     items: [
-      { to: '/masters/product-costs', label: 'SKU & Giá vốn Chuẩn' },
+      { to: '/pricelists', label: 'Bảng giá Đa kênh & Vòng đời' },
       { to: '/masters/customer-tiers', label: 'Hạng KH & Bậc MOQ' },
-      { to: '/masters/channel-fees', label: 'Kênh bán & Biểu phí 2026' },
-      { to: '/masters/guardrails', label: 'Ngưỡng Bảo vệ Biên' },
-      { to: '/masters/tax-rules', label: 'Thuế GTGT & TT78 2026' },
-      { to: '/masters/promotions', label: 'Khuyến mãi & Rebate' },
-      { to: '/masters/organizations', label: 'Tổ chức & Tenant' }
+      { to: '/masters/promotions', label: 'Khuyến mãi, Combo & Rebate' },
+      { to: '/simulator', label: 'Mô phỏng What-If & Co giãn Cầu' },
+      { to: '/version-diff', label: 'So sánh Diff & Import Hàng loạt' }
+    ]
+  },
+  {
+    label: '3. Phê duyệt L1/L2 & Repricing (B5–B6)',
+    items: [
+      { to: '/approvals', label: 'Phê duyệt, Deal Desk & SLA', badgeKey: 'approvals' },
+      { to: '/repricing', label: 'Repricing, Cầu chì & Outbox' },
+      { to: '/competitors', label: 'Đối chiếu Đối thủ & Price-War', badgeKey: 'alerts' }
+    ]
+  },
+  {
+    label: '4. Waterfall BI & Tổ chức (B7)',
+    items: [
+      { to: '/reports', label: 'Price Waterfall, Rò rỉ & Audit' },
+      { to: '/masters/organizations', label: 'Tổ chức & Multi-Tenant' }
     ]
   }
 ];

@@ -1,8 +1,14 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { apiFetch, downloadBinary, fmtDate, fmtPct, fmtVnd } from '../api';
 
 export default function RepricingPage({ toast }) {
-  const [tab, setTab] = useState('rules');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState(searchParams.get('tab') || 'rules');
+  useEffect(() => {
+    const t = searchParams.get('tab');
+    if (t && ['rules', 'outbox'].includes(t)) setTab(t);
+  }, [searchParams]);
   const [rules, setRules] = useState({ items: [], totalCount: 0, page: 1, pageSize: 15, totalPages: 1 });
   const [outbox, setOutbox] = useState({ items: [], totalCount: 0, page: 1, pageSize: 15, totalPages: 1 });
   const [search, setSearch] = useState('');

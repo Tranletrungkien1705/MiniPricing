@@ -1,9 +1,15 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { apiFetch, downloadBinary, fmtDate, fmtPct, fmtVnd } from '../api';
 import MasterTable from '../components/MasterTable';
 
 export default function ReportsPage({ toast }) {
-  const [tab, setTab] = useState('margin');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState(searchParams.get('tab') || 'margin');
+  useEffect(() => {
+    const t = searchParams.get('tab');
+    if (t && ['margin', 'violations', 'ppi', 'audit'].includes(t)) setTab(t);
+  }, [searchParams]);
   const [bi, setBi] = useState(null);
   const [audit, setAudit] = useState({ items: [], page: 1, pageSize: 15, totalCount: 0, totalPages: 1 });
   const [auditSearch, setAuditSearch] = useState('');
@@ -43,16 +49,16 @@ export default function ReportsPage({ toast }) {
       <div className="card">
         <div className="toolbar" style={{ marginBottom: 4 }}>
           <div className="tabs-row" style={{ marginBottom: 0, borderBottom: 'none' }}>
-            <button type="button" className={`tab-btn${tab === 'margin' ? ' active' : ''}`} onClick={() => setTab('margin')}>
+            <button type="button" className={`tab-btn${tab === 'margin' ? ' active' : ''}`} onClick={() => { setTab('margin'); setSearchParams({ tab: 'margin' }); }}>
               1. Phân bổ Biên theo Hạng &amp; Kênh
             </button>
-            <button type="button" className={`tab-btn${tab === 'violations' ? ' active' : ''}`} onClick={() => setTab('violations')}>
+            <button type="button" className={`tab-btn${tab === 'violations' ? ' active' : ''}`} onClick={() => { setTab('violations'); setSearchParams({ tab: 'violations' }); }}>
               2. Vi phạm Ngưỡng Giá sàn ({(bi?.violations || []).length})
             </button>
-            <button type="button" className={`tab-btn${tab === 'ppi' ? ' active' : ''}`} onClick={() => setTab('ppi')}>
+            <button type="button" className={`tab-btn${tab === 'ppi' ? ' active' : ''}`} onClick={() => { setTab('ppi'); setSearchParams({ tab: 'ppi' }); }}>
               3. Chỉ số Cạnh tranh PPI
             </button>
-            <button type="button" className={`tab-btn${tab === 'audit' ? ' active' : ''}`} onClick={() => setTab('audit')}>
+            <button type="button" className={`tab-btn${tab === 'audit' ? ' active' : ''}`} onClick={() => { setTab('audit'); setSearchParams({ tab: 'audit' }); }}>
               4. Nhật ký Kiểm toán Lịch sử Giá
             </button>
           </div>
