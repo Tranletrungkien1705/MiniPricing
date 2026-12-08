@@ -81,7 +81,10 @@ app.UseAuthorization();
 // Non-blocking startup: /healthz and static assets never block on DB seeding; API requests await background seed readiness.
 app.Use(async (ctx, next) =>
 {
-    if (ctx.Request.Path.StartsWithSegments("/api"))
+    if (ctx.Request.Path.StartsWithSegments("/api")
+        && !ctx.Request.Path.StartsWithSegments("/api/auth/login")
+        && !ctx.Request.Path.StartsWithSegments("/api/auth/logout")
+        && !ctx.Request.Path.StartsWithSegments("/api/auth/config"))
     {
         await SeedingCoordinator.WaitUntilSeededAsync(app.Services);
     }
