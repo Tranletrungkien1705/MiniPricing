@@ -11,6 +11,8 @@ using MiniPricing.Endpoints;
 using MiniPricing.Models;
 using MiniPricing.Services;
 using Serilog;
+using VinaCore.Core;
+using VinaCore.Core.Copilot;
 
 ExportService.EnsureFontResolver();
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
@@ -70,8 +72,45 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.KnownProxies.Clear();
 });
 builder.Services.AddFleetObs();
+builder.Services.AddVinaCorePlatform(opts =>
+{
+    opts.ConnectionString = Environment.GetEnvironmentVariable("CONNECTION_STRING")
+        ?? builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=minipricing.db";
+    opts.SystemCode = "MiniPricing";
+    opts.Persona = new VinaCopilotPersona(
+        BotName: "PricingCopilot",
+        SystemCode: "MiniPricing",
+        RoleTitle: "Pricing Analyst · Sales Manager · Admin",
+        WelcomeMessage: "Xin chào! Tôi là PricingCopilot — hỗ trợ tra cứu giá SKU đa kênh, mô phỏng thác biên lợi nhuận & hòa vốn, kiểm tra cảnh báo đối thủ phá giá và tạo đề nghị Deal Desk (qua Thẻ Xác Nhận).",
+        SuggestedPrompts:
+        [
+            "Tra giá SKU DEN-MAN-HINH-PRO trên kênh TIKTOK",
+            "Mô phỏng biên lợi nhuận và điểm hòa vốn DEN-MAN-HINH-PRO kênh TIKTOK",
+            "Danh sách cảnh báo đối thủ bán phá giá dưới giá sàn",
+            "Tạo phiếu ngoại lệ Deal Desk cho QUA-TANG-B2B-SET giá 390.000đ"
+        ],
+        SystemInstruction: "Luôn kiểm tra Margin Guardrail và yêu cầu Thẻ Xác Nhận trước khi ghi phiếu Deal Desk vào DB.");
+    opts.ResolveActor = http =>
+    {
+        var actor = VinaCopilotEndpoints.DefaultResolveActor(http, null);
+        var claimTenant = http.User.FindFirst("tenant")?.Value;
+        var resolvedTenant = Guid.TryParse(claimTenant, out var ctid) && ctid != Guid.Empty
+            ? ctid
+            : http.RequestServices.GetService<ITenantContext>()?.OrgId ?? TenantContext.DefaultOrgId;
+        return string.IsNullOrWhiteSpace(actor.TenantId)
+            ? actor with { TenantId = resolvedTenant.ToString() }
+            : actor;
+    };
+});
+builder.Services.AddSingleton<IVinaCopilotTool, LookupSkuPriceByChannelTierTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, SimulateMarginAndBreakevenTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, ListCompetitorDumpingAlertsTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, CreateDealDeskOverrideDraftTool>();
 
 var app = builder.Build();
+var resolvedConn = Environment.GetEnvironmentVariable("CONNECTION_STRING")
+    ?? app.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=minipricing.db";
+app.Services.GetRequiredService<VinaCoreOptions>().ConnectionString = resolvedConn;
 app.UseForwardedHeaders();
 app.UseFleetObs();
 FleetObs.ReportLicense(ssoAuthority, "minipricing");
@@ -450,6 +489,7 @@ app.MapGet("/api/v1/export/pricing.pdf", async (string? scope, AppDbContext db, 
 // V2 Master, BI & Wave 2-3 Enterprise Endpoints
 app.MapMasterAndBiEndpoints();
 app.MapWave23Endpoints();
+app.UseVinaCorePlatform();
 
 // React SPA Client-Side Routing fallback
 app.MapFallbackToFile("index.html");

@@ -48,7 +48,7 @@ const ROUTE_TITLES = {
   '/masters/organizations': 'Master Data: Tổ chức & Quản trị Multi-Tenant'
 };
 
-export default function Layout({ session, badges = {}, onLogout, onOpenLogin, toast, children }) {
+export default function Layout({ session, badges = {}, onLogout, onOpenLogin, onOpenPrivacy, toast, children }) {
   const [menuQuery, setMenuQuery] = useState('');
   const [exporting, setExporting] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -175,6 +175,10 @@ export default function Layout({ session, badges = {}, onLogout, onOpenLogin, to
               data-testid="global-export-pdf"
             >
               {exporting === 'pdf' ? 'Đang tạo PDF...' : 'In / Tải PDF'}
+            </button>
+
+            <button type="button" className="btn btn-sm" onClick={onOpenPrivacy}>
+              NĐ 13/2023
             </button>
 
             {session?.authenticated ? (

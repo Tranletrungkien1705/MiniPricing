@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { apiFetch } from './api';
 import Layout from './components/Layout';
+import { submitVinaConsent, VinaConsentCheckbox, VinaCopilotDrawer } from './vinacore-ui';
 import OverviewPage from './pages/OverviewPage';
 import PriceListsPage from './pages/PriceListsPage';
 import SimulatorPage from './pages/SimulatorPage';
@@ -28,6 +29,17 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginErr, setLoginErr] = useState('');
+  const [consentTier1, setConsentTier1] = useState(true);
+  const [consentTier2, setConsentTier2] = useState(true);
+  const [consentAttempted, setConsentAttempted] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [privFullName, setPrivFullName] = useState('');
+  const [privEmail, setPrivEmail] = useState('');
+  const [privTier1, setPrivTier1] = useState(false);
+  const [privTier2, setPrivTier2] = useState(false);
+  const [privAttempted, setPrivAttempted] = useState(false);
+  const [privBusy, setPrivBusy] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [toasts, setToasts] = useState([]);
 
   const toast = useCallback((message, kind = 'ok') => {
@@ -64,6 +76,11 @@ export default function App() {
 
   async function handleLogin(e) {
     e.preventDefault();
+    setConsentAttempted(true);
+    if (!consentTier1) {
+      setLoginErr('Vui lòng tích đồng ý Mức 1 theo NĐ 13/2023/NĐ-CP trước khi tiếp tục.');
+      return;
+    }
     setLoginBusy(true);
     setLoginErr('');
     try {
@@ -71,6 +88,13 @@ export default function App() {
         method: 'POST',
         body: JSON.stringify({ email, password })
       });
+      submitVinaConsent('', {
+        email: email.trim(),
+        fullName: email.trim().split('@')[0] || 'MiniPricing User',
+        systemCode: 'MiniPricing',
+        consentProfileAndLogin: consentTier1,
+        consentPreferencesAndAiHistory: consentTier2
+      }).catch(() => {});
       toast('Đăng nhập MiniSSO thành công.', 'ok');
       setPassword('');
       await refreshSession();
@@ -78,6 +102,38 @@ export default function App() {
       setLoginErr(err.message);
     } finally {
       setLoginBusy(false);
+    }
+  }
+
+  function openPrivacyModal() {
+    setPrivFullName(session?.name || '');
+    setPrivEmail(session?.email || '');
+    setPrivTier1(false);
+    setPrivTier2(false);
+    setPrivAttempted(false);
+    setPrivacyOpen(true);
+  }
+
+  async function handleSavePrivacy(e) {
+    e.preventDefault();
+    setPrivAttempted(true);
+    if (!privTier1) return;
+    setPrivBusy(true);
+    try {
+      await submitVinaConsent('', {
+        email: privEmail.trim(),
+        fullName: privFullName.trim(),
+        role: session?.roles?.[0] || 'User',
+        systemCode: 'MiniPricing',
+        consentProfileAndLogin: privTier1,
+        consentPreferencesAndAiHistory: privTier2
+      });
+      toast('Đã lưu xác nhận đồng thuận dữ liệu cá nhân (NĐ 13/2023).', 'ok');
+      setPrivacyOpen(false);
+    } catch (err) {
+      toast(err.message || 'Không thể lưu đồng thuận.', 'error');
+    } finally {
+      setPrivBusy(false);
     }
   }
 
@@ -99,6 +155,7 @@ export default function App() {
         badges={badges}
         onLogout={handleLogout}
         onOpenLogin={() => setLoginOpen(true)}
+        onOpenPrivacy={openPrivacyModal}
         toast={toast}
       >
         {!session.checked ? (
@@ -166,7 +223,15 @@ export default function App() {
                   onChange={(e) => setPassword(e.target.value)}
                 />
               </div>
-              <button type="submit" className="btn btn-primary" disabled={loginBusy}>
+              <VinaConsentCheckbox
+                consentProfileAndLogin={consentTier1}
+                consentPreferencesAndAiHistory={consentTier2}
+                onChangeTier1={setConsentTier1}
+                onChangeTier2={setConsentTier2}
+                showError={consentAttempted}
+                disabled={loginBusy}
+              />
+              <button type="submit" className="btn btn-primary" disabled={loginBusy || !consentTier1}>
                 {loginBusy ? 'Đang xác thực...' : 'Đăng nhập'}
               </button>
             </form>
@@ -174,7 +239,74 @@ export default function App() {
         </div>
       )}
 
-      <div className="toast-stack">
+      {privacyOpen && (
+        <div className="modal-backdrop" onClick={() => setPrivacyOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <strong>Đồng thuận Dữ liệu Cá nhân (NĐ 13/2023/NĐ-CP)</strong>
+              <button type="button" className="btn btn-sm" onClick={() => setPrivacyOpen(false)}>✕</button>
+            </div>
+            <form onSubmit={handleSavePrivacy} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="form-grid">
+                <div className="field">
+                  <label>Họ và tên *</label>
+                  <input
+                    className="input"
+                    required
+                    value={privFullName}
+                    onChange={(e) => setPrivFullName(e.target.value)}
+                    placeholder="Nguyễn Pricing Analyst"
+                  />
+                </div>
+                <div className="field">
+                  <label>Email *</label>
+                  <input
+                    className="input"
+                    type="email"
+                    required
+                    value={privEmail}
+                    onChange={(e) => setPrivEmail(e.target.value)}
+                    placeholder="analyst@minipricing.vn"
+                  />
+                </div>
+              </div>
+              <VinaConsentCheckbox
+                consentProfileAndLogin={privTier1}
+                consentPreferencesAndAiHistory={privTier2}
+                onChangeTier1={setPrivTier1}
+                onChangeTier2={setPrivTier2}
+                showError={privAttempted}
+                disabled={privBusy}
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="btn btn-sm" onClick={() => setPrivacyOpen(false)}>Đóng</button>
+                <button type="submit" className="btn btn-primary" disabled={privBusy || !privTier1}>
+                  {privBusy ? 'Đang lưu...' : 'Xác nhận Đồng thuận'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <VinaCopilotDrawer
+        key={session?.authenticated ? 'auth' : 'guest'}
+        botName="PricingCopilot"
+        roleLabel={session?.roles?.length ? session.roles.join(', ') : 'Pricing Analyst · Sales Manager · Admin'}
+        suggestedPrompts={[
+          'Tra giá SKU DEN-MAN-HINH-PRO trên kênh TIKTOK',
+          'Mô phỏng biên lợi nhuận và điểm hòa vốn DEN-MAN-HINH-PRO kênh TIKTOK',
+          'Danh sách cảnh báo đối thủ bán phá giá dưới giá sàn',
+          'Tạo phiếu ngoại lệ Deal Desk cho QUA-TANG-B2B-SET giá 390.000đ'
+        ]}
+        welcomeMessage="Xin chào! Tôi là PricingCopilot — tra cứu giá SKU đa kênh, mô phỏng điểm hòa vốn, cảnh báo phá giá và tạo phiếu Deal Desk (luôn có Thẻ Xác Nhận)."
+        onActionConfirmed={() => {
+          setRefreshTick((t) => t + 1);
+          refreshSession();
+        }}
+      />
+
+      <div className="toast-stack" data-refresh={refreshTick}>
         {toasts.map((t) => (
           <div key={t.id} className={`toast-item ${t.kind}`}>
             {t.message}

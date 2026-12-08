@@ -9,8 +9,16 @@
   <ItemGroup>
     <Compile Remove="MiniPricing.Tests/**/*.cs" />
     <Content Remove="MiniPricing.Tests/**/*" />
-    <Compile Remove="clientapp/**/*" />
+    <None Remove="MiniPricing.Tests/**/*" />
+    <Compile Remove="Platform/**/*.cs" />
+    <Content Remove="Platform/**/*" />
+    <None Remove="Platform/**/*" />
+    <Compile Remove="clientapp/**/*.cs" />
     <Content Remove="clientapp/**/*" />
+    <None Remove="clientapp/**/*" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="Platform\VinaCore.Core\VinaCore.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.10" />
