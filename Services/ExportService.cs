@@ -2,22 +2,31 @@ using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using MiniPricing.Data;
 using MiniPricing.Models;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
+using PdfSharpCore;
+using PdfSharpCore.Drawing;
+using PdfSharpCore.Fonts;
+using PdfSharpCore.Pdf;
 
 namespace MiniPricing.Services;
 
 public sealed class ExportService
 {
-    private static readonly string PdfFont = OperatingSystem.IsLinux() ? "DejaVu Sans" : "Arial";
+    private const string FontFamilyName = "MiniPricingSans";
+    private static readonly object _fontLock = new();
+    private static bool _fontResolved;
 
-    static ExportService()
+    public static void EnsureFontResolver()
     {
-        QuestPDF.Settings.License = LicenseType.Community;
+        if (_fontResolved) return;
+        lock (_fontLock)
+        {
+            if (_fontResolved) return;
+            GlobalFontSettings.FontResolver = new SystemTrueTypeFontResolver();
+            _fontResolved = true;
+        }
     }
 
-    public async Task<byte[]> BuildPricingExcelAsync(AppDbContext db, Guid orgId)
+    public async Task<byte[]> BuildPricingExcelAsync(AppDbContext db, Guid orgId, string? scope = null)
     {
         var orgName = await db.Orgs.Where(o => o.Id == orgId).Select(o => o.Name).FirstOrDefaultAsync()
             ?? "Doanh nghiệp";
@@ -29,11 +38,18 @@ public sealed class ExportService
             .ToListAsync();
 
         var items = await db.PriceItems
-            .Where(i => i.OrgId == orgId)
+            .Where(i => i.OrgId == orgId && i.Tier != "Floor-Guardrail")
             .OrderBy(i => i.PriceListId)
             .ThenBy(i => i.ItemCode)
             .ThenBy(i => i.Tier)
             .ToListAsync();
+
+        var costs = await db.ProductCosts.Where(c => c.OrgId == orgId).OrderBy(c => c.ItemCode).ToListAsync();
+        var channels = await db.SalesChannelFees.Where(c => c.OrgId == orgId).OrderBy(c => c.ChannelCode).ToListAsync();
+        var competitors = await db.CompetitorPrices.Where(c => c.OrgId == orgId).OrderByDescending(c => c.CapturedAt).ToListAsync();
+        var audits = await db.PriceAuditLogs.Where(a => a.OrgId == orgId).OrderByDescending(a => a.CreatedAt).Take(200).ToListAsync();
+        var guardrails = await db.MarginGuardrails.Where(g => g.OrgId == orgId).OrderBy(g => g.RuleCode).ToListAsync();
+        var tiers = await db.CustomerTiers.Where(t => t.OrgId == orgId).OrderByDescending(t => t.Priority).ToListAsync();
 
         var listById = lists.ToDictionary(l => l.Id);
         var defaultByListAndSku = items
@@ -47,38 +63,35 @@ public sealed class ExportService
         var wsList = wb.Worksheets.Add("BieuGiaNiemYet");
         string[] listHeaders =
         {
-            "STT", "Mã bảng giá", "Tên bảng giá", "Trạng thái", "Hiệu lực từ",
-            "Hiệu lực đến", "Mã hàng (SKU)", "Hạng / Kênh (Tier)", "Đơn giá (VND)", "Chênh lệch vs Niêm yết"
+            "STT", "Mã bảng giá", "Tên bảng giá", "Trạng thái", "Kênh", "Hiệu lực từ",
+            "Hiệu lực đến", "Mã hàng (SKU)", "Hạng (Tier)", "MOQ", "Đơn giá (VND)", "Biên ròng (%)", "Guardrail"
         };
-        double[] listWidths = { 6, 16, 36, 14, 14, 14, 22, 18, 18, 22 };
+        double[] listWidths = { 6, 16, 34, 15, 12, 13, 13, 20, 16, 8, 17, 13, 14 };
         WriteHeaderRow(wsList, listHeaders, listWidths);
 
         var row = 2;
-        for (var i = 0; i < items.Count; i++)
+        foreach (var it in items)
         {
-            var it = items[i];
             if (!listById.TryGetValue(it.PriceListId, out var pl)) continue;
-            defaultByListAndSku.TryGetValue((it.PriceListId, it.ItemCode), out var defPrice);
-            var diffText = defPrice > 0 && !string.Equals(it.Tier, "Default", StringComparison.OrdinalIgnoreCase)
-                ? $"{Math.Round((it.Price - defPrice) / defPrice * 100m, 1):+0.0;-0.0;0.0}%"
-                : (string.Equals(it.Tier, "Default", StringComparison.OrdinalIgnoreCase) ? "Giá gốc" : "-");
-
             wsList.Cell(row, 1).Value = row - 1;
             wsList.Cell(row, 2).Value = pl.Code;
             wsList.Cell(row, 3).Value = pl.Name;
             wsList.Cell(row, 4).Value = FormatListStatus(pl.Status);
-            wsList.Cell(row, 5).Value = pl.EffectiveFrom.ToString("yyyy-MM-dd");
-            wsList.Cell(row, 6).Value = pl.EffectiveTo?.ToString("yyyy-MM-dd") ?? "Vô thời hạn";
-            wsList.Cell(row, 7).Value = it.ItemCode;
-            wsList.Cell(row, 8).Value = it.Tier;
-            wsList.Cell(row, 9).Value = it.Price;
-            wsList.Cell(row, 9).Style.NumberFormat.Format = "#,##0";
-            wsList.Cell(row, 10).Value = diffText;
+            wsList.Cell(row, 5).Value = pl.ChannelCode ?? "Omni";
+            wsList.Cell(row, 6).Value = pl.EffectiveFrom.ToString("yyyy-MM-dd");
+            wsList.Cell(row, 7).Value = pl.EffectiveTo?.ToString("yyyy-MM-dd") ?? "Vô thời hạn";
+            wsList.Cell(row, 8).Value = it.ItemCode;
+            wsList.Cell(row, 9).Value = it.Tier;
+            wsList.Cell(row, 10).Value = it.MinQty;
+            wsList.Cell(row, 11).Value = it.Price;
+            wsList.Cell(row, 11).Style.NumberFormat.Format = "#,##0";
+            wsList.Cell(row, 12).Value = it.NetMarginPct.HasValue ? $"{it.NetMarginPct.Value:0.0}%" : "-";
+            wsList.Cell(row, 13).Value = it.GuardrailStatus;
             StyleDataRow(wsList, row, listHeaders.Length, (row - 2) % 2 == 1);
             row++;
         }
 
-        // Sheet 2: Chiết khấu bậc thang (Active ưu tiên, fallback mới nhất cho mỗi SKU)
+        // Sheet 2: Chiết khấu bậc thang
         var wsTier = wb.Worksheets.Add("ChietKhauBacThang");
         string[] tierHeaders =
         {
@@ -119,7 +132,7 @@ public sealed class ExportService
         double[] policyWidths = { 6, 18, 24, 16, 20, 22, 52 };
         WriteHeaderRow(wsPolicy, policyHeaders, policyWidths);
 
-        var tierPolicies = BuildTierPolicies(items, defaultByListAndSku);
+        var tierPolicies = BuildTierPolicies(items, defaultByListAndSku, tiers);
         row = 2;
         for (var i = 0; i < tierPolicies.Count; i++)
         {
@@ -135,18 +148,112 @@ public sealed class ExportService
             StyleDataRow(wsPolicy, row, policyHeaders.Length, i % 2 == 1);
             row++;
         }
-
         wsPolicy.Cell(row, 2).Value = $"Đơn vị ban hành: {orgName}";
         wsPolicy.Cell(row, 7).Value = $"Xuất ngày {DateTime.Now:dd/MM/yyyy HH:mm}";
         StyleTotalRow(wsPolicy, row, policyHeaders.Length);
+
+        // Sheet 4: Danh mục SKU & Giá vốn Landed Cost
+        var wsCost = wb.Worksheets.Add("GiaVonSKU");
+        string[] costHeaders = { "STT", "SKU", "Tên hàng hóa", "Ngành hàng", "Thương hiệu", "ĐVT", "Giá vốn gốc", "Cước VC", "Thuế NK %", "Landed Cost", "VAT %", "Tồn kho (ngày)" };
+        double[] costWidths = { 6, 20, 36, 12, 14, 9, 16, 13, 10, 16, 8, 13 };
+        WriteHeaderRow(wsCost, costHeaders, costWidths);
+        for (var i = 0; i < costs.Count; i++)
+        {
+            var c = costs[i];
+            var r = i + 2;
+            wsCost.Cell(r, 1).Value = i + 1;
+            wsCost.Cell(r, 2).Value = c.ItemCode;
+            wsCost.Cell(r, 3).Value = c.SkuName;
+            wsCost.Cell(r, 4).Value = c.CategoryCode;
+            wsCost.Cell(r, 5).Value = c.Brand;
+            wsCost.Cell(r, 6).Value = c.BaseUom;
+            wsCost.Cell(r, 7).Value = c.BaseCostVnd; wsCost.Cell(r, 7).Style.NumberFormat.Format = "#,##0";
+            wsCost.Cell(r, 8).Value = c.InboundFreightVnd; wsCost.Cell(r, 8).Style.NumberFormat.Format = "#,##0";
+            wsCost.Cell(r, 9).Value = c.ImportDutyPct;
+            wsCost.Cell(r, 10).Value = c.LandedCostVnd; wsCost.Cell(r, 10).Style.NumberFormat.Format = "#,##0";
+            wsCost.Cell(r, 11).Value = c.VatRatePct;
+            wsCost.Cell(r, 12).Value = c.AgingDays;
+            StyleDataRow(wsCost, r, costHeaders.Length, i % 2 == 1);
+        }
+
+        // Sheet 5: Biểu phí Kênh bán 2026 & Guardrails
+        var wsCh = wb.Worksheets.Add("PhiKenhVaGuardrail");
+        string[] chHeaders = { "STT", "Mã kênh", "Tên kênh", "Loại", "Hoa hồng sàn %", "Thanh toán %", "Freeship Xtra %", "Affiliate %", "Thuế khấu trừ %", "Hoàn RTO %", "Đóng gói + PiShip (VND)" };
+        double[] chWidths = { 6, 14, 28, 14, 15, 13, 15, 12, 15, 12, 22 };
+        WriteHeaderRow(wsCh, chHeaders, chWidths);
+        for (var i = 0; i < channels.Count; i++)
+        {
+            var ch = channels[i];
+            var r = i + 2;
+            wsCh.Cell(r, 1).Value = i + 1;
+            wsCh.Cell(r, 2).Value = ch.ChannelCode;
+            wsCh.Cell(r, 3).Value = ch.ChannelName;
+            wsCh.Cell(r, 4).Value = ch.ChannelType;
+            wsCh.Cell(r, 5).Value = ch.PlatformCommissionPct;
+            wsCh.Cell(r, 6).Value = ch.PaymentFeePct;
+            wsCh.Cell(r, 7).Value = ch.FreeshipXtraPct;
+            wsCh.Cell(r, 8).Value = ch.AffiliateDefaultPct;
+            wsCh.Cell(r, 9).Value = ch.PlatformTaxWithholdingPct;
+            wsCh.Cell(r, 10).Value = ch.ExpectedReturnRtoPct;
+            wsCh.Cell(r, 11).Value = ch.PackagingCostVnd + ch.PiShipFixedVnd;
+            wsCh.Cell(r, 11).Style.NumberFormat.Format = "#,##0";
+            StyleDataRow(wsCh, r, chHeaders.Length, i % 2 == 1);
+        }
+
+        // Sheet 6: Đối chiếu Đối thủ & Nhật ký Kiểm toán
+        var wsComp = wb.Worksheets.Add("DoiThuVaAudit");
+        string[] compHeaders = { "STT", "SKU", "Đối thủ", "Kênh", "Giá hiệu lực ĐT", "Giá của ta", "Giá sàn", "Chênh lệch %", "PPI", "Cảnh báo", "Circuit Breaker" };
+        double[] compWidths = { 6, 20, 24, 12, 16, 16, 16, 13, 10, 20, 15 };
+        WriteHeaderRow(wsComp, compHeaders, compWidths);
+        for (var i = 0; i < competitors.Count; i++)
+        {
+            var cp = competitors[i];
+            var r = i + 2;
+            wsComp.Cell(r, 1).Value = i + 1;
+            wsComp.Cell(r, 2).Value = cp.ItemCode;
+            wsComp.Cell(r, 3).Value = cp.CompetitorName;
+            wsComp.Cell(r, 4).Value = cp.CompetitorChannel;
+            wsComp.Cell(r, 5).Value = cp.EffectiveCompetitorPriceVnd; wsComp.Cell(r, 5).Style.NumberFormat.Format = "#,##0";
+            wsComp.Cell(r, 6).Value = cp.OurActivePriceVnd; wsComp.Cell(r, 6).Style.NumberFormat.Format = "#,##0";
+            wsComp.Cell(r, 7).Value = cp.FloorPriceVnd; wsComp.Cell(r, 7).Style.NumberFormat.Format = "#,##0";
+            wsComp.Cell(r, 8).Value = $"{cp.PriceGapPct:+0.0;-0.0;0.0}%";
+            wsComp.Cell(r, 9).Value = cp.PpiIndex;
+            wsComp.Cell(r, 10).Value = cp.AlertStatus;
+            wsComp.Cell(r, 11).Value = cp.CircuitBreakerTriggered ? "BẬT" : "Tắt";
+            StyleDataRow(wsComp, r, compHeaders.Length, i % 2 == 1);
+        }
+
+        var wsAudit = wb.Worksheets.Add("NhatKyKiemToan");
+        string[] auditHeaders = { "STT", "Thời gian", "Hành động", "Bảng giá", "SKU", "Hạng", "Giá cũ", "Giá mới", "Biến động %", "Người thực hiện", "Lý do" };
+        double[] auditWidths = { 6, 18, 20, 15, 20, 14, 15, 15, 12, 24, 44 };
+        WriteHeaderRow(wsAudit, auditHeaders, auditWidths);
+        for (var i = 0; i < audits.Count; i++)
+        {
+            var a = audits[i];
+            var r = i + 2;
+            wsAudit.Cell(r, 1).Value = i + 1;
+            wsAudit.Cell(r, 2).Value = a.CreatedAt.ToString("yyyy-MM-dd HH:mm");
+            wsAudit.Cell(r, 3).Value = a.Action;
+            wsAudit.Cell(r, 4).Value = a.PriceListCode ?? "-";
+            wsAudit.Cell(r, 5).Value = a.ItemCode ?? "-";
+            wsAudit.Cell(r, 6).Value = a.Tier ?? "-";
+            SetMoneyOrDash(wsAudit.Cell(r, 7), a.OldPriceVnd);
+            SetMoneyOrDash(wsAudit.Cell(r, 8), a.NewPriceVnd);
+            wsAudit.Cell(r, 9).Value = a.DeltaPct.HasValue ? $"{a.DeltaPct.Value:+0.0;-0.0;0.0}%" : "-";
+            wsAudit.Cell(r, 10).Value = a.ActorId;
+            wsAudit.Cell(r, 11).Value = a.Reason;
+            StyleDataRow(wsAudit, r, auditHeaders.Length, i % 2 == 1);
+        }
 
         using var ms = new MemoryStream();
         wb.SaveAs(ms);
         return ms.ToArray();
     }
 
-    public async Task<byte[]> BuildPricingPdfAsync(AppDbContext db, Guid orgId)
+    public async Task<byte[]> BuildPricingPdfAsync(AppDbContext db, Guid orgId, string? scope = null)
     {
+        EnsureFontResolver();
+
         var orgName = await db.Orgs.Where(o => o.Id == orgId).Select(o => o.Name).FirstOrDefaultAsync()
             ?? "Doanh nghiệp";
 
@@ -157,213 +264,335 @@ public sealed class ExportService
             .ToListAsync();
 
         var items = await db.PriceItems
-            .Where(i => i.OrgId == orgId)
+            .Where(i => i.OrgId == orgId && i.Tier != "Floor-Guardrail")
             .OrderBy(i => i.ItemCode)
             .ThenBy(i => i.Tier)
             .ToListAsync();
 
+        var channels = await db.SalesChannelFees.Where(c => c.OrgId == orgId).OrderBy(c => c.ChannelCode).ToListAsync();
+        var competitors = await db.CompetitorPrices.Where(c => c.OrgId == orgId).OrderByDescending(c => c.CapturedAt).Take(12).ToListAsync();
         var activeList = lists.FirstOrDefault(l => l.Status == "Active") ?? lists.FirstOrDefault();
-        var defaultByListAndSku = items
-            .Where(i => string.Equals(i.Tier, "Default", StringComparison.OrdinalIgnoreCase))
-            .GroupBy(i => (i.PriceListId, i.ItemCode))
-            .ToDictionary(g => g.Key, g => g.First().Price);
-
         var skuRows = BuildSkuMatrix(lists, items);
-        var tierPolicies = BuildTierPolicies(items, defaultByListAndSku);
-        var generatedAt = DateTime.Now;
 
-        return Document.Create(container =>
+        using var doc = new PdfDocument();
+        doc.Info.Title = "Bảng Giá Bán & Quản Trị Biên Lợi Nhuận 2026";
+        doc.Info.Author = "MiniPricing Enterprise";
+
+        var fTitle = new XFont(FontFamilyName, 14, XFontStyle.Bold);
+        var fSub = new XFont(FontFamilyName, 8.5, XFontStyle.Regular);
+        var fSection = new XFont(FontFamilyName, 10, XFontStyle.Bold);
+        var fHdr = new XFont(FontFamilyName, 7.5, XFontStyle.Bold);
+        var fCell = new XFont(FontFamilyName, 7.5, XFontStyle.Regular);
+        var fCellBold = new XFont(FontFamilyName, 7.5, XFontStyle.Bold);
+        var fFoot = new XFont(FontFamilyName, 7.5, XFontStyle.Regular);
+
+        var tealBrush = new XSolidBrush(XColor.FromArgb(15, 118, 110));
+        var darkBrush = new XSolidBrush(XColor.FromArgb(15, 23, 42));
+        var mutedBrush = new XSolidBrush(XColor.FromArgb(71, 85, 105));
+        var stripeBrush = new XSolidBrush(XColor.FromArgb(248, 250, 252));
+        var whiteBrush = XBrushes.White;
+        var borderPen = new XPen(XColor.FromArgb(226, 232, 240), 0.5);
+        var tealPen = new XPen(XColor.FromArgb(15, 118, 110), 1.2);
+
+        const double margin = 28;
+        PdfPage page = NewLandscapePage(doc);
+        XGraphics gfx = XGraphics.FromPdfPage(page);
+        double pageW = page.Width.Point;
+        double pageH = page.Height.Point;
+        double contentW = pageW - margin * 2;
+        double y = margin;
+
+        void DrawPageHeader()
         {
-            container.Page(page =>
+            gfx.DrawString("BẢNG GIÁ BÁN, BIỂU PHÍ KÊNH & QUẢN TRỊ BIÊN LỢI NHUẬN 2026", fTitle, tealBrush, new XRect(margin, y, contentW - 190, 20), XStringFormats.TopLeft);
+            gfx.DrawString("Số văn bản: BG-2026/CSG", fHdr, tealBrush, new XRect(margin + contentW - 190, y, 190, 14), XStringFormats.TopRight);
+            y += 18;
+            var activeLabel = activeList != null ? $"{activeList.Code} — {activeList.Name}" : "Chưa kích hoạt";
+            gfx.DrawString($"Đơn vị: {orgName}  |  Bảng giá hiệu lực: {activeLabel}", fSub, mutedBrush, new XRect(margin, y, contentW - 190, 14), XStringFormats.TopLeft);
+            gfx.DrawString($"Ngày phát hành: {DateTime.Now:dd/MM/yyyy HH:mm}", fSub, mutedBrush, new XRect(margin + contentW - 190, y, 190, 14), XStringFormats.TopRight);
+            y += 16;
+            gfx.DrawLine(tealPen, margin, y, margin + contentW, y);
+            y += 10;
+        }
+
+        void EnsureSpace(double needed)
+        {
+            if (y + needed > pageH - margin - 18)
             {
-                page.Size(PageSizes.A4.Landscape());
-                page.Margin(24);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor("#0f172a"));
+                gfx.Dispose();
+                page = NewLandscapePage(doc);
+                gfx = XGraphics.FromPdfPage(page);
+                y = margin;
+                DrawPageHeader();
+            }
+        }
 
-                page.Header().Column(col =>
+        void DrawTable(string title, (string Header, double Weight, bool Right)[] cols, IReadOnlyList<string[]> rows)
+        {
+            EnsureSpace(45);
+            gfx.DrawString(title, fSection, tealBrush, new XRect(margin, y, contentW, 16), XStringFormats.TopLeft);
+            y += 16;
+
+            var totalWeight = cols.Sum(c => c.Weight);
+            var colWidths = cols.Select(c => contentW * (c.Weight / totalWeight)).ToArray();
+
+            void DrawHeaderRow()
+            {
+                gfx.DrawRectangle(tealBrush, margin, y, contentW, 18);
+                double x = margin;
+                for (var i = 0; i < cols.Length; i++)
                 {
-                    col.Item().Row(r =>
-                    {
-                        r.RelativeItem().Column(c =>
-                        {
-                            c.Item().Text("BẢNG GIÁ BÁN & CHÍNH SÁCH CHIẾT KHẤU 2026")
-                                .FontSize(14).Bold().FontColor("#0F766E");
-                            c.Item().Text($"Đơn vị ban hành: {orgName}  |  Bảng giá hiệu lực chính: {(activeList != null ? $"{activeList.Code} — {activeList.Name}" : "Chưa kích hoạt")}")
-                                .FontSize(9).FontColor("#475569");
-                        });
-                        r.ConstantItem(195).AlignRight().Column(c =>
-                        {
-                            c.Item().Text("Số văn bản: BG-2026/CSG").FontSize(8.5f).Bold().FontColor("#0F766E");
-                            c.Item().Text($"Ngày phát hành: {generatedAt:dd/MM/yyyy HH:mm}").FontSize(8.5f).FontColor("#475569");
-                        });
-                    });
-                    col.Item().PaddingTop(6).LineHorizontal(1.5f).LineColor("#0F766E");
-                });
+                    var fmt = cols[i].Right ? XStringFormats.CenterRight : XStringFormats.CenterLeft;
+                    gfx.DrawString(cols[i].Header, fHdr, whiteBrush, new XRect(x + 4, y, colWidths[i] - 8, 18), fmt);
+                    x += colWidths[i];
+                }
+                y += 18;
+            }
 
-                page.Content().PaddingTop(10).Column(col =>
+            DrawHeaderRow();
+
+            for (var r = 0; r < rows.Count; r++)
+            {
+                if (y + 16 > pageH - margin - 20)
                 {
-                    // 1. Danh mục bảng giá
-                    col.Item().PaddingBottom(4)
-                        .Text($"1. Danh mục Bảng giá & Kỳ hiệu lực ({lists.Count} bảng giá)").FontSize(10).Bold().FontColor("#0F766E");
+                    gfx.Dispose();
+                    page = NewLandscapePage(doc);
+                    gfx = XGraphics.FromPdfPage(page);
+                    y = margin;
+                    DrawPageHeader();
+                    DrawHeaderRow();
+                }
 
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(c =>
-                        {
-                            c.ConstantColumn(28);
-                            c.ConstantColumn(96);
-                            c.RelativeColumn(2.2f);
-                            c.ConstantColumn(82);
-                            c.ConstantColumn(82);
-                            c.ConstantColumn(60);
-                            c.ConstantColumn(92);
-                        });
+                if (r % 2 == 1)
+                    gfx.DrawRectangle(stripeBrush, margin, y, contentW, 16);
 
-                        table.Header(h =>
-                        {
-                            string[] cols = { "STT", "Mã bảng giá", "Tên chính sách giá", "Hiệu lực từ", "Hiệu lực đến", "Số SKU", "Trạng thái" };
-                            foreach (var hdr in cols)
-                            {
-                                h.Cell().Background("#0F766E").PaddingVertical(5).PaddingHorizontal(4)
-                                    .Text(hdr).FontSize(8).Bold().FontColor("#FFFFFF");
-                            }
-                        });
-
-                        for (var i = 0; i < lists.Count; i++)
-                        {
-                            var pl = lists[i];
-                            var count = items.Count(x => x.PriceListId == pl.Id);
-                            var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                            CellText(table, (i + 1).ToString(), bg);
-                            CellText(table, pl.Code, bg, bold: true);
-                            CellText(table, pl.Name, bg);
-                            CellText(table, pl.EffectiveFrom.ToString("dd/MM/yyyy"), bg);
-                            CellText(table, pl.EffectiveTo?.ToString("dd/MM/yyyy") ?? "Vô thời hạn", bg);
-                            CellText(table, count.ToString(), bg);
-                            CellText(table, FormatListStatus(pl.Status), bg, bold: pl.Status == "Active");
-                        }
-                    });
-
-                    // 2. Biểu giá niêm yết & Chiết khấu bậc thang
-                    col.Item().PaddingTop(12).PaddingBottom(4)
-                        .Text($"2. Biểu giá Niêm yết & Chiết khấu Bậc thang theo SKU ({skuRows.Count} mã hàng)").FontSize(10).Bold().FontColor("#0F766E");
-
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(c =>
-                        {
-                            c.ConstantColumn(26);
-                            c.RelativeColumn(1.4f);
-                            c.ConstantColumn(78);
-                            c.ConstantColumn(82);
-                            c.ConstantColumn(76);
-                            c.ConstantColumn(76);
-                            c.ConstantColumn(76);
-                            c.ConstantColumn(82);
-                            c.ConstantColumn(82);
-                            c.ConstantColumn(78);
-                        });
-
-                        table.Header(h =>
-                        {
-                            string[] cols = { "STT", "Mã hàng (SKU)", "Bảng giá", "Niêm yết", "MOQ 20", "MOQ 50", "MOQ 200", "Đại lý (Dealer)", "VIP / Showroom", "Giá sàn" };
-                            for (var i = 0; i < cols.Length; i++)
-                            {
-                                var txt = h.Cell().Background("#0F766E").PaddingVertical(5).PaddingHorizontal(4)
-                                    .Text(cols[i]).FontSize(7.5f).Bold().FontColor("#FFFFFF");
-                                if (i >= 3) txt.AlignRight();
-                            }
-                        });
-
-                        for (var i = 0; i < skuRows.Count; i++)
-                        {
-                            var s = skuRows[i];
-                            var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                            CellText(table, (i + 1).ToString(), bg);
-                            CellText(table, s.ItemCode, bg, bold: true);
-                            CellText(table, s.ListCode, bg);
-                            CellText(table, FormatMoneyCell(s.DefaultPrice), bg, alignRight: true, bold: true);
-                            CellText(table, FormatMoneyCell(s.Moq20Price), bg, alignRight: true);
-                            CellText(table, FormatMoneyCell(s.Moq50Price), bg, alignRight: true);
-                            CellText(table, FormatMoneyCell(s.Moq200Price), bg, alignRight: true);
-                            CellText(table, FormatMoneyCell(s.DealerPrice), bg, alignRight: true);
-                            CellText(table, FormatMoneyCell(s.VipOrShowroomPrice), bg, alignRight: true);
-                            CellText(table, FormatMoneyCell(s.FloorPrice), bg, alignRight: true);
-                        }
-                    });
-
-                    // 3. Chính sách đại lý & phân hạng
-                    col.Item().PaddingTop(12).PaddingBottom(4)
-                        .Text("3. Chính sách Đại lý & Quy tắc Phân hạng Giá").FontSize(10).Bold().FontColor("#0F766E");
-
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(c =>
-                        {
-                            c.ConstantColumn(26);
-                            c.ConstantColumn(98);
-                            c.ConstantColumn(122);
-                            c.ConstantColumn(58);
-                            c.ConstantColumn(96);
-                            c.ConstantColumn(86);
-                            c.RelativeColumn();
-                        });
-
-                        table.Header(h =>
-                        {
-                            string[] cols = { "STT", "Hạng / Kênh", "Nhóm đối tác", "Số dòng", "Đơn giá TB", "CK TB vs NY", "Điều kiện & Quy tắc áp dụng" };
-                            for (var i = 0; i < cols.Length; i++)
-                            {
-                                var txt = h.Cell().Background("#0F766E").PaddingVertical(5).PaddingHorizontal(4)
-                                    .Text(cols[i]).FontSize(7.5f).Bold().FontColor("#FFFFFF");
-                                if (i is 3 or 4) txt.AlignRight();
-                            }
-                        });
-
-                        for (var i = 0; i < tierPolicies.Count; i++)
-                        {
-                            var tp = tierPolicies[i];
-                            var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                            CellText(table, (i + 1).ToString(), bg);
-                            CellText(table, tp.Tier, bg, bold: true);
-                            CellText(table, tp.GroupName, bg);
-                            CellText(table, tp.SkuCount.ToString(), bg, alignRight: true);
-                            CellText(table, $"{tp.AvgPrice:N0} đ", bg, alignRight: true);
-                            CellText(table, tp.AvgDiscountText, bg);
-                            CellText(table, tp.RuleNote, bg);
-                        }
-                    });
-
-                    // 4. Khung ký duyệt chính thức
-                    col.Item().PaddingTop(16).EnsureSpace(115).Column(sign =>
-                    {
-                        sign.Item().PaddingBottom(6)
-                            .Text("4. KHUNG KÝ DUYỆT & BAN HÀNH CHÍNH THỨC").FontSize(9.5f).Bold().FontColor("#0F766E");
-
-                        sign.Item().Row(r =>
-                        {
-                            SignatureBox(r.RelativeItem(), "NGƯỜI LẬP BIỂU", "Phòng Kinh doanh / MasterData", "Ngày: ..../..../2026");
-                            r.ConstantItem(12);
-                            SignatureBox(r.RelativeItem(), "TRƯỞNG PHÒNG KINH DOANH", "Kiểm tra & Xác nhận chính sách", "Ngày: ..../..../2026");
-                            r.ConstantItem(12);
-                            SignatureBox(r.RelativeItem(), "GIÁM ĐỐC PHÊ DUYỆT", "Ký duyệt & Đóng dấu ban hành", "Ngày: ..../..../2026");
-                        });
-                    });
-                });
-
-                page.Footer().PaddingTop(6).Row(r =>
+                double x = margin;
+                var vals = rows[r];
+                for (var c = 0; c < cols.Length; c++)
                 {
-                    r.RelativeItem().Text("MiniPricing · Biểu giá & Chính sách chiết khấu chính thức 2026").FontSize(8).FontColor("#64748B");
-                    r.ConstantItem(140).AlignRight().Text(x =>
-                    {
-                        x.Span("Trang ").FontSize(8).FontColor("#64748B");
-                        x.CurrentPageNumber().FontSize(8).FontColor("#64748B");
-                        x.Span(" / ").FontSize(8).FontColor("#64748B");
-                        x.TotalPages().FontSize(8).FontColor("#64748B");
-                    });
-                });
-            });
-        }).GeneratePdf();
+                    var txt = c < vals.Length ? vals[c] : "";
+                    if (txt.Length > 38 && colWidths[c] < 130) txt = txt[..35] + "...";
+                    var fmt = cols[c].Right ? XStringFormats.CenterRight : XStringFormats.CenterLeft;
+                    var font = c == 1 ? fCellBold : fCell;
+                    gfx.DrawString(txt, font, darkBrush, new XRect(x + 4, y, colWidths[c] - 8, 16), fmt);
+                    x += colWidths[c];
+                }
+                gfx.DrawLine(borderPen, margin, y + 16, margin + contentW, y + 16);
+                y += 16;
+            }
+            y += 10;
+        }
+
+        DrawPageHeader();
+
+        // Section 1: Price Lists
+        var listCols = new (string, double, bool)[]
+        {
+            ("STT", 0.5, false),
+            ("Mã bảng giá", 1.4, false),
+            ("Tên chính sách giá", 3.2, false),
+            ("Kênh", 1.1, false),
+            ("Hiệu lực từ", 1.2, false),
+            ("Hiệu lực đến", 1.2, false),
+            ("Số SKU", 0.8, true),
+            ("Trạng thái", 1.4, false)
+        };
+        var listRows = lists.Select((pl, idx) => new[]
+        {
+            (idx + 1).ToString(),
+            pl.Code,
+            pl.Name,
+            pl.ChannelCode ?? "Omni",
+            pl.EffectiveFrom.ToString("dd/MM/yyyy"),
+            pl.EffectiveTo?.ToString("dd/MM/yyyy") ?? "Vô thời hạn",
+            items.Count(i => i.PriceListId == pl.Id).ToString(),
+            FormatListStatus(pl.Status)
+        }).ToList();
+        DrawTable($"1. Danh mục Bảng giá & Vòng đời ({lists.Count} bảng giá)", listCols, listRows);
+
+        // Section 2: SKU Matrix
+        var skuCols = new (string, double, bool)[]
+        {
+            ("STT", 0.5, false),
+            ("Mã SKU", 1.8, false),
+            ("Bảng giá", 1.1, false),
+            ("Niêm yết", 1.2, true),
+            ("MOQ 20", 1.1, true),
+            ("MOQ 50", 1.1, true),
+            ("MOQ 200", 1.1, true),
+            ("Đại lý", 1.2, true),
+            ("VIP/SR", 1.2, true),
+            ("Giá sàn", 1.2, true)
+        };
+        var skuTableRows = skuRows.Select((s, idx) => new[]
+        {
+            (idx + 1).ToString(),
+            s.ItemCode,
+            s.ListCode,
+            FormatMoneyCell(s.DefaultPrice),
+            FormatMoneyCell(s.Moq20Price),
+            FormatMoneyCell(s.Moq50Price),
+            FormatMoneyCell(s.Moq200Price),
+            FormatMoneyCell(s.DealerPrice),
+            FormatMoneyCell(s.VipOrShowroomPrice),
+            FormatMoneyCell(s.FloorPrice)
+        }).ToList();
+        DrawTable($"2. Ma trận Đơn giá Đa kênh & Bậc MOQ ({skuRows.Count} mã SKU)", skuCols, skuTableRows);
+
+        // Section 3: Channel Fee Rules
+        var chCols = new (string, double, bool)[]
+        {
+            ("STT", 0.5, false),
+            ("Mã kênh", 1.2, false),
+            ("Tên kênh bán", 2.8, false),
+            ("Loại", 1.2, false),
+            ("Sàn %", 0.9, true),
+            ("Thanh toán %", 1.1, true),
+            ("Freeship %", 1.0, true),
+            ("Affiliate %", 1.0, true),
+            ("RTO %", 0.9, true),
+            ("Cố định (VND)", 1.3, true)
+        };
+        var chRows = channels.Select((ch, idx) => new[]
+        {
+            (idx + 1).ToString(),
+            ch.ChannelCode,
+            ch.ChannelName,
+            ch.ChannelType,
+            $"{ch.PlatformCommissionPct:0.0}%",
+            $"{ch.PaymentFeePct:0.0}%",
+            $"{ch.FreeshipXtraPct:0.0}%",
+            $"{ch.AffiliateDefaultPct:0.0}%",
+            $"{ch.ExpectedReturnRtoPct:0.0}%",
+            $"{ch.PackagingCostVnd + ch.PiShipFixedVnd:N0}"
+        }).ToList();
+        DrawTable($"3. Biểu phí Kênh bán & Sàn TMĐT 2026 ({channels.Count} kênh)", chCols, chRows);
+
+        // Section 4: Competitor Benchmark
+        if (competitors.Count > 0)
+        {
+            var cpCols = new (string, double, bool)[]
+            {
+                ("STT", 0.5, false),
+                ("SKU", 1.8, false),
+                ("Đối thủ", 2.0, false),
+                ("Kênh", 1.0, false),
+                ("Giá đối thủ", 1.3, true),
+                ("Giá của ta", 1.3, true),
+                ("PPI", 0.8, true),
+                ("Trạng thái cảnh báo", 1.8, false)
+            };
+            var cpRows = competitors.Select((c, idx) => new[]
+            {
+                (idx + 1).ToString(),
+                c.ItemCode,
+                c.CompetitorName,
+                c.CompetitorChannel,
+                $"{c.EffectiveCompetitorPriceVnd:N0}",
+                $"{c.OurActivePriceVnd:N0}",
+                $"{c.PpiIndex:0.0}",
+                c.CircuitBreakerTriggered ? "CẦU CHÌ BẬT (Dumping)" : c.AlertStatus
+            }).ToList();
+            DrawTable("4. Đối chiếu Giá Đối thủ & Hàng đợi Chiến tranh giá", cpCols, cpRows);
+        }
+
+        // Signature Block
+        EnsureSpace(92);
+        gfx.DrawString("5. KHUNG KÝ DUYỆT & BAN HÀNH CHÍNH THỨC", fSection, tealBrush, new XRect(margin, y, contentW, 16), XStringFormats.TopLeft);
+        y += 18;
+        var boxW = (contentW - 24) / 3.0;
+        string[] signTitles = { "NGƯỜI LẬP BIỂU", "TRƯỞNG PHÒNG KINH DOANH", "GIÁM ĐỐC TÀI CHÍNH / CFO" };
+        string[] signSubs = { "Phòng Quản trị Giá (Maker)", "Kiểm tra & Duyệt Cấp 1 (L1)", "Ký duyệt & Đóng dấu (L2)" };
+        for (var s = 0; s < 3; s++)
+        {
+            var bx = margin + s * (boxW + 12);
+            gfx.DrawRectangle(borderPen, stripeBrush, bx, y, boxW, 66);
+            gfx.DrawString(signTitles[s], fHdr, tealBrush, new XRect(bx, y + 6, boxW, 14), XStringFormats.TopCenter);
+            gfx.DrawString(signSubs[s], fCell, mutedBrush, new XRect(bx, y + 19, boxW, 12), XStringFormats.TopCenter);
+            gfx.DrawString("........................................", fCell, mutedBrush, new XRect(bx, y + 48, boxW, 12), XStringFormats.TopCenter);
+        }
+
+        gfx.Dispose();
+
+        // Page footers
+        for (var p = 0; p < doc.PageCount; p++)
+        {
+            using var pgfx = XGraphics.FromPdfPage(doc.Pages[p]);
+            pgfx.DrawString("MiniPricing Enterprise · Biểu giá & Quản trị Biên lợi nhuận 2026", fFoot, mutedBrush,
+                new XRect(margin, doc.Pages[p].Height.Point - 20, 400, 14), XStringFormats.TopLeft);
+            pgfx.DrawString($"Trang {p + 1} / {doc.PageCount}", fFoot, mutedBrush,
+                new XRect(doc.Pages[p].Width.Point - margin - 120, doc.Pages[p].Height.Point - 20, 120, 14), XStringFormats.TopRight);
+        }
+
+        using var ms = new MemoryStream();
+        doc.Save(ms, false);
+        return ms.ToArray();
+    }
+
+    private static PdfPage NewLandscapePage(PdfDocument doc)
+    {
+        var page = doc.AddPage();
+        page.Size = PageSize.A4;
+        page.Orientation = PageOrientation.Landscape;
+        return page;
+    }
+
+    private sealed class SystemTrueTypeFontResolver : IFontResolver
+    {
+        private readonly byte[] _regular;
+        private readonly byte[] _bold;
+        private readonly byte[] _italic;
+
+        public string DefaultFontName => FontFamilyName;
+
+        public SystemTrueTypeFontResolver()
+        {
+            _regular = LoadFirstFont(
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                @"C:\Windows\Fonts\arial.ttf",
+                @"C:\Windows\Fonts\segoeui.ttf",
+                @"C:\Windows\Fonts\tahoma.ttf");
+
+            _bold = LoadFirstFontOrNull(
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+                @"C:\Windows\Fonts\arialbd.ttf",
+                @"C:\Windows\Fonts\segoeuib.ttf",
+                @"C:\Windows\Fonts\tahomabd.ttf") ?? _regular;
+
+            _italic = LoadFirstFontOrNull(
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf",
+                @"C:\Windows\Fonts\ariali.ttf",
+                @"C:\Windows\Fonts\segoeuii.ttf") ?? _regular;
+        }
+
+        private static byte[] LoadFirstFont(params string[] paths) =>
+            LoadFirstFontOrNull(paths) ?? throw new FileNotFoundException("Không tìm thấy font TrueType Unicode tiếng Việt.");
+
+        private static byte[]? LoadFirstFontOrNull(params string[] paths)
+        {
+            foreach (var p in paths)
+            {
+                if (File.Exists(p)) return File.ReadAllBytes(p);
+            }
+            return null;
+        }
+
+        public byte[] GetFont(string faceName) => faceName switch
+        {
+            "mp-bold" => _bold,
+            "mp-italic" => _italic,
+            _ => _regular
+        };
+
+        public FontResolverInfo ResolveTypeface(string familyName, bool isBold, bool isItalic)
+        {
+            if (isBold) return new FontResolverInfo("mp-bold");
+            if (isItalic) return new FontResolverInfo("mp-italic");
+            return new FontResolverInfo("mp-regular");
+        }
     }
 
     private sealed record SkuMatrixRow(
@@ -396,7 +625,6 @@ public sealed class ExportService
         var result = new List<SkuMatrixRow>();
         foreach (var g in bySku)
         {
-            // Chọn bảng giá ưu tiên nhất cho SKU này (Active trước, rồi mới nhất)
             var primaryListId = g
                 .OrderBy(x => listOrder.TryGetValue(x.PriceListId, out var lo) ? lo.idx : int.MaxValue)
                 .First().PriceListId;
@@ -412,7 +640,7 @@ public sealed class ExportService
             var moq200 = FindTier("B2B-MOQ200");
             var dealer = FindTier("Dealer");
             var vip = FindTier("VIP", "Showroom-VIP");
-            var floor = FindTier("Floor-Guardrail");
+            var floor = skuItems.Where(x => x.FloorPriceVnd.HasValue).Select(x => x.FloorPriceVnd).FirstOrDefault();
 
             var candidates = new[] { moq20, moq50, moq200, dealer, vip }
                 .Where(p => p.HasValue && p.Value > 0)
@@ -434,8 +662,10 @@ public sealed class ExportService
 
     private static List<TierPolicyRow> BuildTierPolicies(
         List<PriceItem> items,
-        Dictionary<(long PriceListId, string ItemCode), decimal> defaultByListAndSku)
+        Dictionary<(long PriceListId, string ItemCode), decimal> defaultByListAndSku,
+        List<CustomerTier> masterTiers)
     {
+        var tierMap = masterTiers.ToDictionary(t => t.TierCode, StringComparer.OrdinalIgnoreCase);
         return items
             .GroupBy(i => i.Tier, StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(g => g.Count())
@@ -447,9 +677,7 @@ public sealed class ExportService
                 foreach (var it in g)
                 {
                     if (defaultByListAndSku.TryGetValue((it.PriceListId, it.ItemCode), out var def) && def > 0)
-                    {
                         discounts.Add((def - it.Price) / def * 100m);
-                    }
                 }
 
                 var ckText = string.Equals(tier, "Default", StringComparison.OrdinalIgnoreCase)
@@ -458,26 +686,15 @@ public sealed class ExportService
                         ? $"{Math.Round(discounts.Average(), 1):0.0}%"
                         : "Theo thỏa thuận";
 
-                var (groupName, ruleNote) = DescribeTier(tier);
+                tierMap.TryGetValue(tier, out var mt);
+                var groupName = mt?.TierGroup ?? "Phân hạng mở rộng";
+                var ruleNote = mt != null
+                    ? $"{mt.TierName} · CK mặc định {mt.DefaultDiscountPct:0.0}% · Công nợ {mt.CreditTermDays} ngày"
+                    : "Áp dụng theo bảng giá đang hiệu lực";
                 return new TierPolicyRow(tier, groupName, g.Count(), avgPrice, ckText, ruleNote);
             })
             .ToList();
     }
-
-    private static (string GroupName, string RuleNote) DescribeTier(string tier) => tier switch
-    {
-        "Default" => ("Khách lẻ / Niêm yết", "Giá bán lẻ niêm yết chuẩn; làm giá fallback khi hạng khác chưa cấu hình."),
-        "Dealer" => ("Đại lý ủy quyền", "Áp dụng cho đại lý cấp 1 ký hợp đồng phân phối và đạt doanh số quý."),
-        "VIP" => ("Đối tác chiến lược", "Khách hàng VIP / mua lô lớn theo hợp đồng khung năm."),
-        "Showroom-VIP" => ("Showroom đối tác", "Giá trưng bày & bán tại hệ thống Showroom liên kết."),
-        "B2B-MOQ20" => ("B2B Bậc 1 (SL >= 20)", "Chiết khấu đơn hàng doanh nghiệp từ 20 đến 49 sản phẩm."),
-        "B2B-MOQ50" => ("B2B Bậc 2 (SL >= 50)", "Chiết khấu đơn hàng doanh nghiệp từ 50 đến 199 sản phẩm."),
-        "B2B-MOQ200" => ("B2B Bậc 3 (SL >= 200)", "Chiết khấu sỉ khối lượng lớn từ 200 sản phẩm trở lên."),
-        "Retail-TikTok" => ("Sàn TMĐT TikTok", "Giá bán chiến dịch đồng bộ gian hàng chính hãng TikTok Shop."),
-        "Retail-Shopee" => ("Sàn TMĐT Shopee", "Giá bán chiến dịch đồng bộ Shopee Mall."),
-        "Floor-Guardrail" => ("Ngưỡng sàn (Guardrail)", "Giá sàn tối thiểu bảo vệ biên lợi nhuận; không bán thấp hơn khi chưa duyệt."),
-        _ => ("Phân hạng mở rộng", "Áp dụng theo bảng giá đang hiệu lực và điều kiện từng chiến dịch.")
-    };
 
     private static void WriteHeaderRow(IXLWorksheet ws, string[] headers, double[] widths)
     {
@@ -528,10 +745,7 @@ public sealed class ExportService
             cell.Value = value.Value;
             cell.Style.NumberFormat.Format = "#,##0";
         }
-        else
-        {
-            cell.Value = "-";
-        }
+        else cell.Value = "-";
     }
 
     private static string FormatMoneyCell(decimal? value) =>
@@ -541,28 +755,13 @@ public sealed class ExportService
     {
         "Active" => "Đang hiệu lực",
         "Draft" => "Bản nháp",
+        "MarginSimulated" => "Đã mô phỏng biên",
+        "PendingApproval" => "Chờ phê duyệt",
         "Scheduled" => "Lên lịch",
         "Expired" => "Hết hiệu lực",
+        "Archived" => "Lưu trữ",
+        "Suspended" => "Tạm dừng",
+        "Rejected" => "Từ chối",
         _ => status ?? "-"
     };
-
-    private static void CellText(TableDescriptor table, string text, string bg, bool alignRight = false, bool bold = false)
-    {
-        var cell = table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0")
-            .PaddingVertical(4).PaddingHorizontal(4);
-        var t = cell.Text(text).FontSize(7.8f);
-        if (alignRight) t.AlignRight();
-        if (bold) t.Bold();
-    }
-
-    private static void SignatureBox(IContainer container, string role, string subtitle, string dateLine)
-    {
-        container.Border(1).BorderColor("#CBD5E1").Background("#FAFAFA").Padding(10).Column(c =>
-        {
-            c.Item().AlignCenter().Text(role).FontSize(8.5f).Bold().FontColor("#0F766E");
-            c.Item().AlignCenter().Text(subtitle).FontSize(7.5f).Italic().FontColor("#64748B");
-            c.Item().PaddingTop(36).AlignCenter().Text("........................................").FontSize(8).FontColor("#94A3B8");
-            c.Item().PaddingTop(3).AlignCenter().Text(dateLine).FontSize(7.5f).FontColor("#64748B");
-        });
-    }
 }

@@ -1,0 +1,576 @@
+import React, { useEffect, useState } from 'react';
+import { apiFetch, fmtDate, fmtDateInput, fmtPct, fmtVnd } from '../api';
+import MasterTable from '../components/MasterTable';
+
+function GenericMasterCrudPage({
+  title,
+  subtitle,
+  endpoint,
+  deleteKeyField,
+  rowKeyField,
+  searchPlaceholder,
+  columns,
+  fields,
+  defaultForm,
+  toast,
+  addLabel = '+ Thêm mới'
+}) {
+  const [data, setData] = useState({ items: [], page: 1, pageSize: 15, totalCount: 0, totalPages: 1 });
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [form, setForm] = useState(defaultForm);
+  const [isEditing, setIsEditing] = useState(false);
+
+  async function load() {
+    setLoading(true);
+    try {
+      const qs = new URLSearchParams({ search, page: String(page), pageSize: String(pageSize) });
+      const res = await apiFetch(`${endpoint}?${qs}`);
+      setData(res);
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { load(); }, [endpoint, search, page, pageSize]);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    const payload = { ...form };
+    for (const f of fields) {
+      if (f.type === 'number') {
+        payload[f.name] = payload[f.name] === '' || payload[f.name] === null ? (f.nullable ? null : 0) : Number(payload[f.name]);
+      } else if (f.type === 'checkbox') {
+        payload[f.name] = Boolean(payload[f.name]);
+      } else if (f.type === 'date' && !payload[f.name]) {
+        payload[f.name] = null;
+      }
+    }
+    try {
+      await apiFetch(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+      toast(isEditing ? 'Đã cập nhật bản ghi thành công.' : 'Đã thêm mới bản ghi thành công.', 'ok');
+      setModalOpen(false);
+      await load();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  async function handleDelete(row) {
+    const key = row[deleteKeyField];
+    if (!window.confirm(`Xác nhận xóa bản ghi ${key}?`)) return;
+    try {
+      await apiFetch(`${endpoint}/${encodeURIComponent(key)}`, { method: 'DELETE' });
+      toast(`Đã xóa ${key}.`, 'ok');
+      await load();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  return (
+    <>
+      <MasterTable
+        title={title}
+        subtitle={subtitle}
+        search={search}
+        onSearchChange={(v) => { setSearch(v); setPage(1); }}
+        searchPlaceholder={searchPlaceholder}
+        page={data.page || page}
+        pageSize={pageSize}
+        totalCount={data.totalCount}
+        totalPages={data.totalPages}
+        onPageChange={setPage}
+        onPageSizeChange={(ps) => { setPageSize(ps); setPage(1); }}
+        onAdd={fields.length > 0 ? () => { setForm({ ...defaultForm }); setIsEditing(false); setModalOpen(true); } : undefined}
+        addLabel={addLabel}
+        loading={loading}
+        toast={toast}
+        columns={columns}
+        rows={data.items || []}
+        rowKey={(r) => r[rowKeyField]}
+        onEdit={fields.length > 0 ? (r) => {
+          const next = { ...defaultForm, ...r };
+          for (const f of fields) {
+            if (f.type === 'date' && next[f.name]) next[f.name] = fmtDateInput(next[f.name]);
+          }
+          setForm(next);
+          setIsEditing(true);
+          setModalOpen(true);
+        } : undefined}
+        onDelete={deleteKeyField ? handleDelete : undefined}
+      />
+
+      {modalOpen && (
+        <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <strong>{isEditing ? `Cập nhật ${title}` : `Thêm mới ${title}`}</strong>
+              <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)}>✕</button>
+            </div>
+            <form onSubmit={handleSubmit} className="form-grid">
+              {fields.map((f) => (
+                <div key={f.name} className={`field${f.full ? ' full' : ''}`}>
+                  <label>{f.label}{f.required ? ' *' : ''}</label>
+                  {f.type === 'select' ? (
+                    <select
+                      className="select"
+                      value={form[f.name] ?? ''}
+                      onChange={(e) => setForm({ ...form, [f.name]: e.target.value })}
+                    >
+                      {f.options.map((opt) => (
+                        <option key={opt} value={opt}>{opt}</option>
+                      ))}
+                    </select>
+                  ) : f.type === 'checkbox' ? (
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(form[f.name])}
+                        onChange={(e) => setForm({ ...form, [f.name]: e.target.checked })}
+                      />
+                      <span>{f.checkLabel || 'Kích hoạt'}</span>
+                    </label>
+                  ) : (
+                    <input
+                      className="input"
+                      type={f.type || 'text'}
+                      step={f.step}
+                      required={f.required}
+                      disabled={isEditing && f.immutableOnEdit}
+                      value={form[f.name] ?? ''}
+                      onChange={(e) => setForm({ ...form, [f.name]: e.target.value })}
+                      placeholder={f.placeholder || ''}
+                    />
+                  )}
+                </div>
+              ))}
+              <div className="field full" style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+                <button type="button" className="btn" onClick={() => setModalOpen(false)}>Hủy</button>
+                <button type="submit" className="btn btn-primary">Lưu vào Cơ sở dữ liệu</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function ProductCostsPage({ toast }) {
+  return (
+    <GenericMasterCrudPage
+      title="Danh mục SKU & Giá vốn Chuẩn (Landed Cost Base)"
+      subtitle="Giá vốn nhập kho tự động = Giá gốc × (1 + Thuế NK%) + Cước vận chuyển"
+      endpoint="/api/v2/masters/product-costs"
+      deleteKeyField="itemCode"
+      rowKeyField="itemCode"
+      searchPlaceholder="Tìm mã SKU, tên hàng, thương hiệu, ngành..."
+      toast={toast}
+      addLabel="+ Thêm SKU & Giá vốn"
+      defaultForm={{
+        itemCode: '', skuName: '', categoryCode: 'ECOM', brand: '', baseUom: 'CAI',
+        costingMethod: 'WeightedAvg', baseCostVnd: 0, inboundFreightVnd: 0, importDutyPct: 0,
+        vatRatePct: 10, taxCode: 'VAT10', agingDays: 0, costSourceApp: 'MiniWMS', isActive: true
+      }}
+      columns={[
+        { key: 'itemCode', label: 'Mã SKU', mono: true, render: (r) => <strong>{r.itemCode}</strong> },
+        { key: 'skuName', label: 'Tên hàng hóa' },
+        { key: 'categoryCode', label: 'Ngành hàng', render: (r) => <span className="badge badge-info">{r.categoryCode}</span> },
+        { key: 'brand', label: 'Thương hiệu' },
+        { key: 'baseUom', label: 'ĐVT' },
+        { key: 'baseCostVnd', label: 'Giá vốn gốc', align: 'right', render: (r) => fmtVnd(r.baseCostVnd) },
+        { key: 'inboundFreightVnd', label: 'Cước VC', align: 'right', render: (r) => fmtVnd(r.inboundFreightVnd) },
+        { key: 'landedCostVnd', label: 'Landed Cost', align: 'right', render: (r) => <strong>{fmtVnd(r.landedCostVnd)}</strong> },
+        { key: 'vatRatePct', label: 'VAT', align: 'right', render: (r) => `${r.vatRatePct}%` },
+        { key: 'agingDays', label: 'Tuổi tồn', align: 'right', render: (r) => r.agingDays > 90 ? <span className="badge badge-warn">{r.agingDays} ngày</span> : `${r.agingDays} ngày` },
+        { key: 'isActive', label: 'Trạng thái', render: (r) => <span className={`badge ${r.isActive ? 'badge-ok' : 'badge-muted'}`}>{r.isActive ? 'Active' : 'Ngừng'}</span> }
+      ]}
+      fields={[
+        { name: 'itemCode', label: 'Mã SKU', required: true, immutableOnEdit: true },
+        { name: 'categoryCode', label: 'Ngành hàng', type: 'select', options: ['AUTO', 'MOTO', 'PARTS', 'SERVICE', 'INSURANCE', 'ECOM', 'B2B_GIFT', 'GENERAL'] },
+        { name: 'skuName', label: 'Tên sản phẩm / Dịch vụ', required: true, full: true },
+        { name: 'brand', label: 'Thương hiệu' },
+        { name: 'baseUom', label: 'Đơn vị tính (ĐVT)' },
+        { name: 'baseCostVnd', label: 'Giá vốn gốc (VND)', type: 'number', required: true },
+        { name: 'inboundFreightVnd', label: 'Phí vận chuyển về kho (VND)', type: 'number' },
+        { name: 'importDutyPct', label: 'Thuế nhập khẩu (%)', type: 'number', step: '0.1' },
+        { name: 'vatRatePct', label: 'Thuế GTGT (%)', type: 'number', step: '1' },
+        { name: 'agingDays', label: 'Số ngày tồn kho', type: 'number' },
+        { name: 'costSourceApp', label: 'Nguồn đồng bộ', type: 'select', options: ['MiniWMS', 'MiniShowroom', 'MiniParts', 'DropshipOpsVN', 'MiniService'] },
+        { name: 'isActive', label: 'Trạng thái sử dụng', type: 'checkbox', checkLabel: 'Đang kinh doanh' }
+      ]}
+    />
+  );
+}
+
+export function CustomerTiersPage({ toast }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <GenericMasterCrudPage
+        title="Danh mục Hạng Khách hàng & Hạn mức Công nợ"
+        subtitle="Phân tầng chiết khấu chuẩn, thời hạn công nợ & trần ngoại lệ Deal Desk"
+        endpoint="/api/v2/masters/customer-tiers"
+        deleteKeyField="tierCode"
+        rowKeyField="tierCode"
+        searchPlaceholder="Tìm mã hạng, tên hạng, nhóm đối tác..."
+        toast={toast}
+        addLabel="+ Thêm Hạng Khách hàng"
+        defaultForm={{
+          tierCode: '', tierName: '', tierGroup: 'B2B', defaultDiscountPct: 5,
+          creditTermDays: 30, minQuarterlyQuotaVnd: 0, fallbackTierCode: 'Default',
+          allowDealDeskOverride: true, maxOverridePct: 10, priority: 50, isActive: true
+        }}
+        columns={[
+          { key: 'tierCode', label: 'Mã hạng', mono: true, render: (r) => <strong>{r.tierCode}</strong> },
+          { key: 'tierName', label: 'Tên hạng khách hàng' },
+          { key: 'tierGroup', label: 'Nhóm', render: (r) => <span className="badge badge-teal">{r.tierGroup}</span> },
+          { key: 'defaultDiscountPct', label: 'CK mặc định', align: 'right', render: (r) => fmtPct(r.defaultDiscountPct) },
+          { key: 'creditTermDays', label: 'Công nợ', align: 'right', render: (r) => `${r.creditTermDays} ngày` },
+          { key: 'minQuarterlyQuotaVnd', label: 'KPI Quý tối thiểu', align: 'right', render: (r) => fmtVnd(r.minQuarterlyQuotaVnd) },
+          { key: 'maxOverridePct', label: 'Trần Deal Desk', align: 'right', render: (r) => fmtPct(r.maxOverridePct) },
+          { key: 'fallbackTierCode', label: 'Fallback' },
+          { key: 'isActive', label: 'Trạng thái', render: (r) => <span className={`badge ${r.isActive ? 'badge-ok' : 'badge-muted'}`}>{r.isActive ? 'Active' : 'Off'}</span> }
+        ]}
+        fields={[
+          { name: 'tierCode', label: 'Mã hạng (TierCode)', required: true, immutableOnEdit: true },
+          { name: 'tierGroup', label: 'Nhóm đối tác', type: 'select', options: ['Retail', 'B2B', 'Dealer', 'Showroom', 'VIP', 'Marketplace'] },
+          { name: 'tierName', label: 'Tên hiển thị', required: true, full: true },
+          { name: 'defaultDiscountPct', label: 'Chiết khấu mặc định (%)', type: 'number', step: '0.5' },
+          { name: 'creditTermDays', label: 'Hạn công nợ (ngày)', type: 'number' },
+          { name: 'minQuarterlyQuotaVnd', label: 'Doanh số quý tối thiểu (VND)', type: 'number' },
+          { name: 'maxOverridePct', label: 'Trần xin ngoại lệ (%)', type: 'number', step: '0.5' },
+          { name: 'fallbackTierCode', label: 'Hạng Fallback' },
+          { name: 'priority', label: 'Độ ưu tiên', type: 'number' },
+          { name: 'isActive', label: 'Kích hoạt', type: 'checkbox' }
+        ]}
+      />
+
+      <GenericMasterCrudPage
+        title="Bậc Sản lượng MOQ & Chiết khấu Bậc thang (Volume Brackets)"
+        subtitle="Tự động áp dụng chiết khấu khi số lượng đặt hàng chạm ngưỡng MinQty – MaxQty"
+        endpoint="/api/v2/masters/volume-brackets"
+        deleteKeyField="bracketCode"
+        rowKeyField="bracketCode"
+        searchPlaceholder="Tìm mã bậc MOQ, hạng, kênh..."
+        toast={toast}
+        addLabel="+ Thêm Bậc MOQ"
+        defaultForm={{
+          bracketCode: '', bracketName: '', channelCode: 'B2B', tierCode: 'B2B-MOQ20',
+          minQty: 20, maxQty: 49, extraDiscountPct: 15, priority: 20, isActive: true
+        }}
+        columns={[
+          { key: 'bracketCode', label: 'Mã bậc', mono: true, render: (r) => <strong>{r.bracketCode}</strong> },
+          { key: 'bracketName', label: 'Tên bậc số lượng' },
+          { key: 'channelCode', label: 'Kênh', render: (r) => r.channelCode || 'Tất cả' },
+          { key: 'tierCode', label: 'Hạng liên kết', mono: true },
+          { key: 'minQty', label: 'Từ SL', align: 'right' },
+          { key: 'maxQty', label: 'Đến SL', align: 'right', render: (r) => r.maxQty ?? 'Không giới hạn' },
+          { key: 'extraDiscountPct', label: 'CK bậc (%)', align: 'right', render: (r) => fmtPct(r.extraDiscountPct) },
+          { key: 'isActive', label: 'Trạng thái', render: (r) => <span className={`badge ${r.isActive ? 'badge-ok' : 'badge-muted'}`}>{r.isActive ? 'Active' : 'Off'}</span> }
+        ]}
+        fields={[
+          { name: 'bracketCode', label: 'Mã bậc MOQ', required: true, immutableOnEdit: true },
+          { name: 'bracketName', label: 'Tên mô tả bậc', required: true },
+          { name: 'channelCode', label: 'Kênh áp dụng' },
+          { name: 'tierCode', label: 'Hạng liên kết' },
+          { name: 'minQty', label: 'Số lượng tối thiểu (MinQty)', type: 'number', required: true },
+          { name: 'maxQty', label: 'Số lượng tối đa (để trống = ∞)', type: 'number', nullable: true },
+          { name: 'extraDiscountPct', label: 'Chiết khấu bậc (%)', type: 'number', step: '0.5' },
+          { name: 'isActive', label: 'Kích hoạt', type: 'checkbox' }
+        ]}
+      />
+    </div>
+  );
+}
+
+export function ChannelFeesPage({ toast }) {
+  return (
+    <GenericMasterCrudPage
+      title="Kênh bán & Biểu phí Sàn TMĐT 2026"
+      subtitle="Phí cố định sàn, phí thanh toán, Freeship Xtra, Affiliate, Thuế khấu trừ tại sàn & Dự phòng Hoàn COD (RTO)"
+      endpoint="/api/v2/masters/channel-fees"
+      deleteKeyField="channelCode"
+      rowKeyField="channelCode"
+      searchPlaceholder="Tìm mã kênh, tên kênh, loại kênh..."
+      toast={toast}
+      addLabel="+ Thêm Kênh & Biểu phí"
+      defaultForm={{
+        channelCode: '', channelName: '', channelType: 'Marketplace',
+        platformCommissionPct: 4.5, paymentFeePct: 3.0, freeshipXtraPct: 4.0, voucherXtraPct: 2.0,
+        piShipFixedVnd: 1620, affiliateDefaultPct: 3.0, expectedReturnRtoPct: 4.5,
+        returnLogisticsCostVnd: 26000, packagingCostVnd: 8500, platformTaxWithholdingPct: 1.5, isActive: true
+      }}
+      columns={[
+        { key: 'channelCode', label: 'Mã kênh', mono: true, render: (r) => <strong>{r.channelCode}</strong> },
+        { key: 'channelName', label: 'Tên kênh bán' },
+        { key: 'channelType', label: 'Loại', render: (r) => <span className="badge badge-info">{r.channelType}</span> },
+        { key: 'platformCommissionPct', label: 'Sàn %', align: 'right', render: (r) => fmtPct(r.platformCommissionPct) },
+        { key: 'paymentFeePct', label: 'TT %', align: 'right', render: (r) => fmtPct(r.paymentFeePct) },
+        { key: 'freeshipXtraPct', label: 'Freeship %', align: 'right', render: (r) => fmtPct(r.freeshipXtraPct) },
+        { key: 'affiliateDefaultPct', label: 'Affiliate %', align: 'right', render: (r) => fmtPct(r.affiliateDefaultPct) },
+        { key: 'platformTaxWithholdingPct', label: 'Thuế sàn %', align: 'right', render: (r) => fmtPct(r.platformTaxWithholdingPct) },
+        { key: 'expectedReturnRtoPct', label: 'Hoàn RTO %', align: 'right', render: (r) => fmtPct(r.expectedReturnRtoPct) },
+        { key: 'packagingCostVnd', label: 'Đóng gói + PiShip', align: 'right', render: (r) => fmtVnd(r.packagingCostVnd + r.piShipFixedVnd) }
+      ]}
+      fields={[
+        { name: 'channelCode', label: 'Mã kênh (ChannelCode)', required: true, immutableOnEdit: true },
+        { name: 'channelType', label: 'Loại kênh', type: 'select', options: ['Marketplace', 'Showroom', 'B2B', 'Dealer', 'POS'] },
+        { name: 'channelName', label: 'Tên kênh bán', required: true, full: true },
+        { name: 'platformCommissionPct', label: 'Phí cố định sàn (%)', type: 'number', step: '0.1' },
+        { name: 'paymentFeePct', label: 'Phí thanh toán (%)', type: 'number', step: '0.1' },
+        { name: 'freeshipXtraPct', label: 'Gói Freeship Xtra (%)', type: 'number', step: '0.1' },
+        { name: 'voucherXtraPct', label: 'Gói Voucher Xtra (%)', type: 'number', step: '0.1' },
+        { name: 'affiliateDefaultPct', label: 'Hoa hồng Affiliate / KOC (%)', type: 'number', step: '0.1' },
+        { name: 'platformTaxWithholdingPct', label: 'Thuế khấu trừ tại sàn (%)', type: 'number', step: '0.1' },
+        { name: 'expectedReturnRtoPct', label: 'Tỷ lệ hoàn hủy COD (%)', type: 'number', step: '0.1' },
+        { name: 'returnLogisticsCostVnd', label: 'Phí ship hoàn đơn (VND)', type: 'number' },
+        { name: 'piShipFixedVnd', label: 'Phí PiShip cố định (VND)', type: 'number' },
+        { name: 'packagingCostVnd', label: 'Chi phí đóng gói (VND)', type: 'number' },
+        { name: 'isActive', label: 'Kích hoạt', type: 'checkbox' }
+      ]}
+    />
+  );
+}
+
+export function GuardrailsPage({ toast }) {
+  return (
+    <GenericMasterCrudPage
+      title="Ngưỡng Bảo vệ Biên Lợi nhuận (Margin Floor Guardrails)"
+      subtitle="Chặn cứng kích hoạt bảng giá nếu biên ròng bất kỳ SKU nào tụt dưới MinFloorMarginPct"
+      endpoint="/api/v2/masters/guardrails"
+      deleteKeyField="ruleCode"
+      rowKeyField="ruleCode"
+      searchPlaceholder="Tìm mã quy tắc, phạm vi, kênh..."
+      toast={toast}
+      addLabel="+ Thêm Margin Guardrail"
+      defaultForm={{
+        ruleCode: '', scopeType: 'Global', scopeValue: '*', channelCode: '',
+        minFloorMarginPct: 8, warningMarginPct: 14, targetMarginPct: 22,
+        maxDiscountFromMsrpPct: 30, hardBlockBelowFloor: true,
+        requireL1BelowPct: 14, requireL2BelowPct: 8, autoFreezeOnBreach: false, isActive: true
+      }}
+      columns={[
+        { key: 'ruleCode', label: 'Mã quy tắc', mono: true, render: (r) => <strong>{r.ruleCode}</strong> },
+        { key: 'scopeType', label: 'Cấp độ', render: (r) => <span className="badge badge-info">{r.scopeType}</span> },
+        { key: 'scopeValue', label: 'Giá trị phạm vi', mono: true },
+        { key: 'minFloorMarginPct', label: 'Sàn tối thiểu', align: 'right', render: (r) => <strong style={{ color: 'var(--danger)' }}>{fmtPct(r.minFloorMarginPct)}</strong> },
+        { key: 'warningMarginPct', label: 'Cảnh báo', align: 'right', render: (r) => fmtPct(r.warningMarginPct) },
+        { key: 'targetMarginPct', label: 'Mục tiêu', align: 'right', render: (r) => <strong style={{ color: 'var(--ok)' }}>{fmtPct(r.targetMarginPct)}</strong> },
+        { key: 'hardBlockBelowFloor', label: 'Chặn cứng', render: (r) => <span className={`badge ${r.hardBlockBelowFloor ? 'badge-danger' : 'badge-muted'}`}>{r.hardBlockBelowFloor ? 'HARD BLOCK' : 'Warn Only'}</span> },
+        { key: 'isActive', label: 'Trạng thái', render: (r) => <span className={`badge ${r.isActive ? 'badge-ok' : 'badge-muted'}`}>{r.isActive ? 'Active' : 'Off'}</span> }
+      ]}
+      fields={[
+        { name: 'ruleCode', label: 'Mã Guardrail', required: true, immutableOnEdit: true },
+        { name: 'scopeType', label: 'Phạm vi áp dụng', type: 'select', options: ['Global', 'Category', 'Channel', 'SKU', 'Brand'] },
+        { name: 'scopeValue', label: 'Giá trị phạm vi (*, AUTO, TIKTOK, SKU...)', required: true },
+        { name: 'channelCode', label: 'Kênh (tùy chọn)' },
+        { name: 'minFloorMarginPct', label: 'Biên Sàn tối thiểu (%)', type: 'number', step: '0.5', required: true },
+        { name: 'warningMarginPct', label: 'Biên Cảnh báo (%)', type: 'number', step: '0.5', required: true },
+        { name: 'targetMarginPct', label: 'Biên Mục tiêu (%)', type: 'number', step: '0.5', required: true },
+        { name: 'maxDiscountFromMsrpPct', label: 'Giảm tối đa vs Niêm yết (%)', type: 'number', step: '1' },
+        { name: 'hardBlockBelowFloor', label: 'Chính sách bảo vệ', type: 'checkbox', checkLabel: 'Chặn cứng kích hoạt nếu dưới Giá sàn' },
+        { name: 'isActive', label: 'Kích hoạt quy tắc', type: 'checkbox' }
+      ]}
+    />
+  );
+}
+
+export function TaxRulesPage({ toast }) {
+  return (
+    <GenericMasterCrudPage
+      title="Quy tắc Thuế GTGT & Tuân thủ Hóa đơn TT78 2026"
+      subtitle="Phân tách thuế suất 0% / 5% / 8% / 10% theo Nghị định 2026 và chế độ niêm yết giá"
+      endpoint="/api/v2/masters/tax-rules"
+      deleteKeyField="taxCode"
+      rowKeyField="taxCode"
+      searchPlaceholder="Tìm mã thuế, tên, văn bản pháp lý..."
+      toast={toast}
+      addLabel="+ Thêm Quy tắc Thuế"
+      defaultForm={{
+        taxCode: '', taxName: '', vatRatePct: 8, isVatReduction2026: true,
+        legalReferenceNo: '', applicableSector: '', priceDisplayMode: 'TaxInclusive', isActive: true
+      }}
+      columns={[
+        { key: 'taxCode', label: 'Mã thuế', mono: true, render: (r) => <strong>{r.taxCode}</strong> },
+        { key: 'taxName', label: 'Tên quy tắc thuế' },
+        { key: 'vatRatePct', label: 'Thuế suất', align: 'right', render: (r) => <strong>{r.vatRatePct}%</strong> },
+        { key: 'isVatReduction2026', label: 'Giảm VAT 2026', render: (r) => r.isVatReduction2026 ? <span className="badge badge-teal">Có (8%)</span> : 'Không' },
+        { key: 'legalReferenceNo', label: 'Căn cứ pháp lý' },
+        { key: 'priceDisplayMode', label: 'Chế độ hiển thị' },
+        { key: 'isActive', label: 'Trạng thái', render: (r) => <span className={`badge ${r.isActive ? 'badge-ok' : 'badge-muted'}`}>{r.isActive ? 'Active' : 'Off'}</span> }
+      ]}
+      fields={[
+        { name: 'taxCode', label: 'Mã thuế', required: true, immutableOnEdit: true },
+        { name: 'vatRatePct', label: 'Thuế suất (%)', type: 'number', step: '1', required: true },
+        { name: 'taxName', label: 'Tên mô tả', required: true, full: true },
+        { name: 'legalReferenceNo', label: 'Số văn bản / Nghị định' },
+        { name: 'priceDisplayMode', label: 'Chế độ giá', type: 'select', options: ['TaxInclusive', 'TaxExclusive'] },
+        { name: 'applicableSector', label: 'Ngành hàng áp dụng', full: true },
+        { name: 'isVatReduction2026', label: 'Giảm VAT 2026', type: 'checkbox', checkLabel: 'Hưởng chính sách giảm VAT 2026' },
+        { name: 'isActive', label: 'Kích hoạt', type: 'checkbox' }
+      ]}
+    />
+  );
+}
+
+export function PromotionsPage({ toast }) {
+  return (
+    <GenericMasterCrudPage
+      title="Chiến dịch Khuyến mãi, Combo & Rebate Cuối kỳ"
+      subtitle="Kiểm tra trần khuyến mãi 50% theo Nghị định 81/2018 & 128/2024 (bắt buộc số văn bản SCT nếu >50%)"
+      endpoint="/api/v2/masters/promotions"
+      deleteKeyField="promoCode"
+      rowKeyField="promoCode"
+      searchPlaceholder="Tìm mã khuyến mãi, tên chiến dịch, kênh..."
+      toast={toast}
+      addLabel="+ Thêm Chiến dịch KM"
+      defaultForm={{
+        promoCode: '', promoName: '', promoType: 'FlashSale', channelCode: 'ALL',
+        stackableGroup: 'EXCLUSIVE', isStackable: false, discountType: 'Pct', discountValue: 5,
+        minOrderValueVnd: 0, budgetCapVnd: 50000000, burnedBudgetVnd: 0, govNotificationNo: '',
+        startAt: fmtDateInput(new Date()), endAt: fmtDateInput(new Date(Date.now() + 30 * 86400000)),
+        approvalStatus: 'Approved', isActive: true
+      }}
+      columns={[
+        { key: 'promoCode', label: 'Mã KM', mono: true, render: (r) => <strong>{r.promoCode}</strong> },
+        { key: 'promoName', label: 'Tên chiến dịch' },
+        { key: 'promoType', label: 'Loại', render: (r) => <span className="badge badge-info">{r.promoType}</span> },
+        { key: 'channelCode', label: 'Kênh' },
+        { key: 'discountValue', label: 'Mức giảm', align: 'right', render: (r) => r.discountType === 'Pct' ? `${r.discountValue}%` : fmtVnd(r.discountValue) },
+        { key: 'budget', label: 'Ngân sách đã đốt', align: 'right', render: (r) => `${fmtVnd(r.burnedBudgetVnd)} / ${fmtVnd(r.budgetCapVnd)}` },
+        { key: 'govNotificationNo', label: 'Số TB SCT', render: (r) => r.govNotificationNo || '—' },
+        { key: 'startAt', label: 'Thời gian', render: (r) => `${fmtDate(r.startAt)} → ${fmtDate(r.endAt)}` }
+      ]}
+      fields={[
+        { name: 'promoCode', label: 'Mã khuyến mãi', required: true, immutableOnEdit: true },
+        { name: 'promoType', label: 'Loại', type: 'select', options: ['FlashSale', 'BundleCombo', 'TieredRebate', 'Voucher'] },
+        { name: 'promoName', label: 'Tên chiến dịch', required: true, full: true },
+        { name: 'channelCode', label: 'Kênh áp dụng', type: 'select', options: ['ALL', 'TIKTOK', 'SHOPEE', 'LAZADA', 'SHOWROOM', 'DEALER', 'B2B'] },
+        { name: 'discountType', label: 'Kiểu giảm', type: 'select', options: ['Pct', 'FixedVnd'] },
+        { name: 'discountValue', label: 'Giá trị giảm (% hoặc VND)', type: 'number', required: true },
+        { name: 'budgetCapVnd', label: 'Ngân sách trần (VND)', type: 'number' },
+        { name: 'govNotificationNo', label: 'Số xác nhận SCT (Bắt buộc nếu giảm >50%)' },
+        { name: 'startAt', label: 'Ngày bắt đầu', type: 'date', required: true },
+        { name: 'endAt', label: 'Ngày kết thúc', type: 'date', required: true },
+        { name: 'isStackable', label: 'Xếp chồng', type: 'checkbox', checkLabel: 'Cho phép cộng dồn khuyến mãi' },
+        { name: 'isActive', label: 'Kích hoạt', type: 'checkbox' }
+      ]}
+    />
+  );
+}
+
+export function OrganizationsPage({ toast }) {
+  const [data, setData] = useState({ items: [], page: 1, pageSize: 15, totalCount: 0, totalPages: 1 });
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+  const [showNew, setShowNew] = useState(false);
+  const [name, setName] = useState('');
+  const [planTier, setPlanTier] = useState('Enterprise');
+  const [createdKey, setCreatedKey] = useState(null);
+
+  async function load() {
+    setLoading(true);
+    try {
+      const qs = new URLSearchParams({ search, page: String(page), pageSize: String(pageSize) });
+      setData(await apiFetch(`/api/v2/masters/organizations?${qs}`));
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { load(); }, [search, page, pageSize]);
+
+  async function registerOrg(e) {
+    e.preventDefault();
+    try {
+      const res = await apiFetch('/api/orgs/register', {
+        method: 'POST',
+        body: JSON.stringify({ name, planTier })
+      });
+      setCreatedKey(res);
+      setShowNew(false);
+      setName('');
+      toast(`Đã tạo Tổ chức ${res.name} (Bảo vệ bởi Admin Guard)`, 'ok');
+      await load();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {createdKey && (
+        <div className="alert-banner alert-ok">
+          <strong>Tổ chức mới đã tạo:</strong> {createdKey.name} · OrgId: <span className="mono">{createdKey.orgId}</span> · API Key (lưu lại ngay): <span className="mono">{createdKey.apiKey}</span>
+        </div>
+      )}
+
+      <MasterTable
+        title="Quản trị Tổ chức & Multi-Tenant (/api/orgs/register đã khóa Admin-Only)"
+        subtitle="API Key được che dấu (masked) trên giao diện; chỉ Admin mới được đăng ký Tổ chức mới"
+        search={search}
+        onSearchChange={(v) => { setSearch(v); setPage(1); }}
+        searchPlaceholder="Tìm tên tổ chức..."
+        page={data.page || page}
+        pageSize={pageSize}
+        totalCount={data.totalCount}
+        totalPages={data.totalPages}
+        onPageChange={setPage}
+        onPageSizeChange={(ps) => { setPageSize(ps); setPage(1); }}
+        onAdd={() => setShowNew(true)}
+        addLabel="+ Đăng ký Tổ chức (Admin)"
+        loading={loading}
+        toast={toast}
+        columns={[
+          { key: 'id', label: 'Org ID', mono: true },
+          { key: 'name', label: 'Tên Tổ chức / Doanh nghiệp', render: (r) => <strong>{r.name}</strong> },
+          { key: 'maskedApiKey', label: 'API Key (Masked)', mono: true },
+          { key: 'planTier', label: 'Gói dịch vụ', render: (r) => <span className="badge badge-teal">{r.planTier}</span> },
+          { key: 'isActive', label: 'Trạng thái', render: (r) => <span className={`badge ${r.isActive ? 'badge-ok' : 'badge-muted'}`}>{r.isActive ? 'Active' : 'Suspended'}</span> },
+          { key: 'createdAt', label: 'Ngày tạo', render: (r) => fmtDate(r.createdAt) }
+        ]}
+        rows={data.items || []}
+        rowKey={(r) => r.id}
+      />
+
+      {showNew && (
+        <div className="modal-backdrop" onClick={() => setShowNew(false)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <strong>Đăng ký Tổ chức Mới (Admin Authorization Required)</strong>
+              <button type="button" className="btn btn-sm" onClick={() => setShowNew(false)}>✕</button>
+            </div>
+            <form onSubmit={registerOrg} className="form-grid">
+              <div className="field full">
+                <label>Tên Doanh nghiệp / Tổ chức *</label>
+                <input className="input" required value={name} onChange={(e) => setName(e.target.value)} placeholder="VD: Công ty TNHH Phân phối Miền Nam" />
+              </div>
+              <div className="field full">
+                <label>Gói triển khai</label>
+                <select className="select" value={planTier} onChange={(e) => setPlanTier(e.target.value)}>
+                  <option value="Enterprise">Enterprise</option>
+                  <option value="Growth">Growth</option>
+                  <option value="Standard">Standard</option>
+                </select>
+              </div>
+              <div className="field full" style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="btn" onClick={() => setShowNew(false)}>Hủy</button>
+                <button type="submit" className="btn btn-primary">Đăng ký Tổ chức</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
