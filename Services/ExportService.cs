@@ -529,6 +529,127 @@ public sealed class ExportService
         return ms.ToArray();
     }
 
+    public byte[] BuildGenericExcel(string sheetName, string[] headers, IEnumerable<object?[]> rows)
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add(sheetName);
+        var widths = headers.Select(h => Math.Max(14.0, Math.Min(36.0, h.Length + 6.0))).ToArray();
+        WriteHeaderRow(ws, headers, widths);
+        var r = 2;
+        foreach (var row in rows)
+        {
+            for (var c = 0; c < headers.Length && c < row.Length; c++)
+            {
+                var v = row[c];
+                if (v is decimal dm) { ws.Cell(r, c + 1).Value = dm; ws.Cell(r, c + 1).Style.NumberFormat.Format = "#,##0"; }
+                else if (v is long lg) { ws.Cell(r, c + 1).Value = lg; ws.Cell(r, c + 1).Style.NumberFormat.Format = "#,##0"; }
+                else if (v is int iv) { ws.Cell(r, c + 1).Value = iv; }
+                else ws.Cell(r, c + 1).Value = v?.ToString() ?? "";
+            }
+            StyleDataRow(ws, r, headers.Length, (r - 2) % 2 == 1);
+            r++;
+        }
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
+
+    public byte[] BuildGenericPdf(string title, string subtitle, (string Label, string Value)[] kpis, string[] headers, double[] colWeights, bool[] rightAlign, List<string[]> rows)
+    {
+        EnsureFontResolver();
+        using var doc = new PdfDocument();
+        const double margin = 28;
+        var page = NewLandscapePage(doc);
+        var gfx = XGraphics.FromPdfPage(page);
+        var contentW = page.Width.Point - margin * 2;
+        double y = margin;
+
+        var tealBrush = new XSolidBrush(XColor.FromArgb(15, 118, 110));
+        var tealLight = new XSolidBrush(XColor.FromArgb(240, 253, 250));
+        var stripeBrush = new XSolidBrush(XColor.FromArgb(248, 250, 252));
+        var darkBrush = new XSolidBrush(XColor.FromArgb(15, 23, 42));
+        var mutedBrush = new XSolidBrush(XColor.FromArgb(100, 116, 139));
+        var borderPen = new XPen(XColor.FromArgb(203, 213, 225), 0.6);
+
+        var fTitle = new XFont(FontFamilyName, 14, XFontStyle.Bold);
+        var fSub = new XFont(FontFamilyName, 8.5, XFontStyle.Regular);
+        var fHdr = new XFont(FontFamilyName, 7.8, XFontStyle.Bold);
+        var fCell = new XFont(FontFamilyName, 7.8, XFontStyle.Regular);
+        var fKpiLbl = new XFont(FontFamilyName, 7.2, XFontStyle.Bold);
+        var fKpiVal = new XFont(FontFamilyName, 11, XFontStyle.Bold);
+
+        gfx.DrawRectangle(tealBrush, margin, y, contentW, 44);
+        gfx.DrawString(title, fTitle, XBrushes.White, new XRect(margin + 12, y + 6, contentW - 24, 20), XStringFormats.TopLeft);
+        gfx.DrawString(subtitle, fSub, new XSolidBrush(XColor.FromArgb(204, 251, 241)), new XRect(margin + 12, y + 26, contentW - 24, 14), XStringFormats.TopLeft);
+        y += 52;
+
+        if (kpis.Length > 0)
+        {
+            var kw = (contentW - (kpis.Length - 1) * 8) / kpis.Length;
+            for (var i = 0; i < kpis.Length; i++)
+            {
+                var kx = margin + i * (kw + 8);
+                gfx.DrawRectangle(borderPen, tealLight, kx, y, kw, 36);
+                gfx.DrawString(kpis[i].Label, fKpiLbl, mutedBrush, new XRect(kx + 8, y + 5, kw - 16, 12), XStringFormats.TopLeft);
+                gfx.DrawString(kpis[i].Value, fKpiVal, darkBrush, new XRect(kx + 8, y + 17, kw - 16, 16), XStringFormats.TopLeft);
+            }
+            y += 44;
+        }
+
+        var sumW = colWeights.Sum();
+        var widths = colWeights.Select(w => contentW * (w / sumW)).ToArray();
+
+        void DrawHdr()
+        {
+            var x = margin;
+            for (var i = 0; i < headers.Length; i++)
+            {
+                gfx.DrawRectangle(borderPen, tealBrush, x, y, widths[i], 20);
+                gfx.DrawString(headers[i], fHdr, XBrushes.White, new XRect(x + 4, y + 4, widths[i] - 8, 13),
+                    rightAlign[i] ? XStringFormats.TopRight : XStringFormats.TopLeft);
+                x += widths[i];
+            }
+            y += 20;
+        }
+
+        DrawHdr();
+        for (var r = 0; r < rows.Count; r++)
+        {
+            if (y + 18 > page.Height.Point - 32)
+            {
+                gfx.Dispose();
+                page = NewLandscapePage(doc);
+                gfx = XGraphics.FromPdfPage(page);
+                y = margin;
+                DrawHdr();
+            }
+            var x = margin;
+            var bg = r % 2 == 1 ? stripeBrush : XBrushes.White;
+            for (var c = 0; c < headers.Length; c++)
+            {
+                gfx.DrawRectangle(borderPen, bg, x, y, widths[c], 17);
+                var val = c < rows[r].Length ? (rows[r][c] ?? "") : "";
+                if (val.Length > 40) val = val[..38] + "…";
+                gfx.DrawString(val, fCell, darkBrush, new XRect(x + 4, y + 3, widths[c] - 8, 12),
+                    rightAlign[c] ? XStringFormats.TopRight : XStringFormats.TopLeft);
+                x += widths[c];
+            }
+            y += 17;
+        }
+
+        gfx.Dispose();
+        for (var p = 0; p < doc.PageCount; p++)
+        {
+            using var pgfx = XGraphics.FromPdfPage(doc.Pages[p]);
+            pgfx.DrawString($"MiniPricing Enterprise · Trang {p + 1}/{doc.PageCount}", fSub, mutedBrush,
+                new XRect(margin, doc.Pages[p].Height.Point - 20, contentW, 14), XStringFormats.TopRight);
+        }
+
+        using var ms = new MemoryStream();
+        doc.Save(ms, false);
+        return ms.ToArray();
+    }
+
     private static PdfPage NewLandscapePage(PdfDocument doc)
     {
         var page = doc.AddPage();
@@ -764,4 +885,113 @@ public sealed class ExportService
         "Rejected" => "Từ chối",
         _ => status ?? "-"
     };
+
+    public byte[] BuildGenericExcel(string sheetName, string[] headers, IReadOnlyList<string[]> rows)
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add(sheetName.Length > 31 ? sheetName[..31] : sheetName);
+        var widths = headers.Select(h => Math.Clamp(h.Length + 8, 12, 34) * 1.0).ToArray();
+        WriteHeaderRow(ws, headers, widths);
+        var r = 2;
+        foreach (var row in rows)
+        {
+            for (var c = 0; c < headers.Length; c++)
+                ws.Cell(r, c + 1).Value = c < row.Length ? row[c] : "";
+            StyleDataRow(ws, r, headers.Length, r % 2 == 1);
+            r++;
+        }
+        ws.Columns().AdjustToContents(1, 50);
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
+
+    public byte[] BuildGenericPdf(string title, string subtitle, (string Header, double Weight, bool Right)[] cols, IReadOnlyList<string[]> rows)
+    {
+        EnsureFontResolver();
+        using var doc = new PdfDocument();
+        doc.Info.Title = title;
+        doc.Info.Author = "MiniPricing Enterprise";
+
+        var fTitle = new XFont(FontFamilyName, 13, XFontStyle.Bold);
+        var fSub = new XFont(FontFamilyName, 8.5, XFontStyle.Regular);
+        var fHdr = new XFont(FontFamilyName, 7.5, XFontStyle.Bold);
+        var fCell = new XFont(FontFamilyName, 7.5, XFontStyle.Regular);
+        var tealBrush = new XSolidBrush(XColor.FromArgb(15, 118, 110));
+        var darkBrush = new XSolidBrush(XColor.FromArgb(15, 23, 42));
+        var mutedBrush = new XSolidBrush(XColor.FromArgb(71, 85, 105));
+        var stripeBrush = new XSolidBrush(XColor.FromArgb(248, 250, 252));
+        var whiteBrush = XBrushes.White;
+        var borderPen = new XPen(XColor.FromArgb(226, 232, 240), 0.5);
+        var tealPen = new XPen(XColor.FromArgb(15, 118, 110), 1.1);
+
+        const double margin = 28;
+        PdfPage page = NewLandscapePage(doc);
+        XGraphics gfx = XGraphics.FromPdfPage(page);
+        double pageW = page.Width.Point;
+        double pageH = page.Height.Point;
+        double contentW = pageW - margin * 2;
+        double y = margin;
+
+        void DrawPageHeader()
+        {
+            gfx.DrawString(title, fTitle, tealBrush, new XRect(margin, y, contentW - 150, 18), XStringFormats.TopLeft);
+            gfx.DrawString($"Ngày in: {DateTime.Now:dd/MM/yyyy HH:mm}", fSub, mutedBrush, new XRect(margin + contentW - 150, y, 150, 14), XStringFormats.TopRight);
+            y += 18;
+            gfx.DrawString(subtitle, fSub, mutedBrush, new XRect(margin, y, contentW, 14), XStringFormats.TopLeft);
+            y += 15;
+            gfx.DrawLine(tealPen, margin, y, margin + contentW, y);
+            y += 8;
+        }
+
+        var totalW = cols.Sum(c => c.Weight);
+        var colWidths = cols.Select(c => contentW * (c.Weight / totalW)).ToArray();
+
+        void DrawHeaderRow()
+        {
+            gfx.DrawRectangle(tealBrush, margin, y, contentW, 18);
+            double x = margin;
+            for (var i = 0; i < cols.Length; i++)
+            {
+                var fmt = cols[i].Right ? XStringFormats.CenterRight : XStringFormats.CenterLeft;
+                gfx.DrawString(cols[i].Header, fHdr, whiteBrush, new XRect(x + 4, y, colWidths[i] - 8, 18), fmt);
+                x += colWidths[i];
+            }
+            y += 18;
+        }
+
+        DrawPageHeader();
+        DrawHeaderRow();
+
+        for (var r = 0; r < rows.Count; r++)
+        {
+            if (y + 16 > pageH - margin - 18)
+            {
+                gfx.Dispose();
+                page = NewLandscapePage(doc);
+                gfx = XGraphics.FromPdfPage(page);
+                y = margin;
+                DrawPageHeader();
+                DrawHeaderRow();
+            }
+            if (r % 2 == 1) gfx.DrawRectangle(stripeBrush, margin, y, contentW, 16);
+            double x = margin;
+            var vals = rows[r];
+            for (var c = 0; c < cols.Length; c++)
+            {
+                var txt = c < vals.Length ? (vals[c] ?? "") : "";
+                if (txt.Length > 42 && colWidths[c] < 130) txt = txt[..39] + "...";
+                var fmt = cols[c].Right ? XStringFormats.CenterRight : XStringFormats.CenterLeft;
+                gfx.DrawString(txt, fCell, darkBrush, new XRect(x + 4, y, colWidths[c] - 8, 16), fmt);
+                x += colWidths[c];
+            }
+            gfx.DrawLine(borderPen, margin, y + 16, margin + contentW, y + 16);
+            y += 16;
+        }
+        gfx.Dispose();
+
+        using var ms = new MemoryStream();
+        doc.Save(ms, false);
+        return ms.ToArray();
+    }
 }

@@ -5,6 +5,8 @@ import Layout from './components/Layout';
 import OverviewPage from './pages/OverviewPage';
 import PriceListsPage from './pages/PriceListsPage';
 import SimulatorPage from './pages/SimulatorPage';
+import RepricingPage from './pages/RepricingPage';
+import VersionDiffImportPage from './pages/VersionDiffImportPage';
 import CompetitorsPage from './pages/CompetitorsPage';
 import ApprovalsPage from './pages/ApprovalsPage';
 import ReportsPage from './pages/ReportsPage';
@@ -116,7 +118,9 @@ export default function App() {
           <Routes>
             <Route path="/" element={<OverviewPage session={session} toast={toast} />} />
             <Route path="/pricelists" element={<PriceListsPage toast={toast} />} />
+            <Route path="/version-diff" element={<VersionDiffImportPage toast={toast} />} />
             <Route path="/simulator" element={<SimulatorPage toast={toast} />} />
+            <Route path="/repricing" element={<RepricingPage toast={toast} />} />
             <Route path="/competitors" element={<CompetitorsPage toast={toast} />} />
             <Route path="/approvals" element={<ApprovalsPage toast={toast} />} />
             <Route path="/reports" element={<ReportsPage toast={toast} />} />

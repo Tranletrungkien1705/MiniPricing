@@ -66,7 +66,7 @@ export default function MasterTable({
         <div className="toolbar-group">
           <input
             className="input"
-            style={{ minWidth: 260 }}
+            style={{ width: '100%', maxWidth: 280, minWidth: 160 }}
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}

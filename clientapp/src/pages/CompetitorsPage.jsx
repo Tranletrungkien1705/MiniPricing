@@ -111,7 +111,7 @@ export default function CompetitorsPage({ toast }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', marginBottom: 0 }}>
+      <div className="kpi-grid kpi-grid-3" style={{ marginBottom: 0 }}>
         <div className="kpi-card">
           <div className="kpi-label">Hàng đợi Cảnh báo Chiến tranh giá</div>
           <div className="kpi-value" style={{ color: data.alertQueueCount > 0 ? 'var(--danger)' : 'var(--ok)' }}>

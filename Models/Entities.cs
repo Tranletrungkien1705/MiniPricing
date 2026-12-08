@@ -281,3 +281,81 @@ public sealed class PriceAuditLog
     public string? CorrelationId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
+
+/// <summary>Kịch bản mô phỏng giá đa chiều & độ co giãn cầu (Elasticity Scenario).</summary>
+public sealed class PriceScenario
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string ScenarioCode { get; set; } = "";
+    public string ScenarioName { get; set; } = "";
+    public string ItemCode { get; set; } = "";
+    public string ChannelCode { get; set; } = "TIKTOK";
+    public string CustomerTierCode { get; set; } = "Retail-TikTok";
+    public int Qty { get; set; } = 1;
+    public decimal BasePriceVnd { get; set; }
+    public int BaseUnitVolume { get; set; } = 100;
+    public decimal PriceElasticityCoeff { get; set; } = -1.4m;
+    public decimal SimulatedPriceVnd { get; set; }
+    public int ProjectedVolume { get; set; }
+    public decimal ProjectedRevenueVnd { get; set; }
+    public decimal ProjectedGrossProfitVnd { get; set; }
+    public decimal NetMarginPct { get; set; }
+    public string GuardrailVerdict { get; set; } = "PASS";
+    public string? Note { get; set; }
+    public string CreatedBy { get; set; } = "pricing@minipricing.vn";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Quy tắc Tái định giá Tự động có Cầu chì Bảo vệ (Dynamic Repricing Rule).</summary>
+public sealed class DynamicPricingRule
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string RuleCode { get; set; } = "";
+    public string RuleName { get; set; } = "";
+    public string TargetChannelCode { get; set; } = "SHOPEE";
+    public string TargetCategoryCode { get; set; } = "ECOM";
+    public string FormulaType { get; set; } = "CompetitorUndercut"; // CompetitorUndercut | TargetMargin | CostPlus | Clearance
+    public decimal FormulaParamPct { get; set; } = -1.0m;
+    public decimal FormulaFixedVnd { get; set; } = -1_000m;
+    public string RoundingRuleCode { get; set; } = "EndWith900"; // Nearest1000 | EndWith900 | EndWith9000
+    public decimal MaxDailyChangePct { get; set; } = 15.0m;
+    public bool MinFloorRespect { get; set; } = true;
+    public int Priority { get; set; } = 100;
+    public long HitCount { get; set; }
+    public DateTime? LastExecutedAt { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+/// <summary>Hàng đợi đồng bộ bảng giá Outbox sang MiniSales, DropshipOpsVN, MiniShowroom, QinvoiceLite.</summary>
+public sealed class PriceSyncOutbox
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string OutboxCode { get; set; } = "";
+    public string EventType { get; set; } = "PriceListActivated";
+    public string PriceListCode { get; set; } = "";
+    public string TargetApp { get; set; } = "DropshipOpsVN";
+    public string PayloadJson { get; set; } = "{}";
+    public string Status { get; set; } = "Acked"; // Queued | Acked | RetryBackoff | DeadLetter
+    public int RetryCount { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? DispatchedAt { get; set; }
+}
+
+/// <summary>Ma trận Phê duyệt Deal Desk & SLA leo thang theo biên lợi nhuận.</summary>
+public sealed class ApprovalMatrixRule
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string MatrixCode { get; set; } = "";
+    public string ScopeChannel { get; set; } = "ALL";
+    public decimal MinMarginPct { get; set; }
+    public decimal MaxMarginPct { get; set; }
+    public decimal MaxDiscountPct { get; set; }
+    public string RequiredLevel { get; set; } = "L1_ChannelSalesManager"; // AutoApprove | L1_ChannelSalesManager | L2_FinanceDirector | CEO_Board
+    public int SlaHours { get; set; } = 4;
+    public string AutoEscalateToLevel { get; set; } = "L2_FinanceDirector";
+    public bool IsActive { get; set; } = true;
+}

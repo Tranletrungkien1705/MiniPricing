@@ -8,9 +8,11 @@ const NAV_GROUPS = [
     items: [
       { to: '/', label: 'Tổng quan Điều hành', end: true },
       { to: '/pricelists', label: 'Bảng giá & Vòng đời' },
-      { to: '/simulator', label: 'Mô phỏng Giá & Biên' },
+      { to: '/version-diff', label: 'So sánh & Import Hàng loạt' },
+      { to: '/simulator', label: 'Mô phỏng Giá & Co giãn' },
+      { to: '/repricing', label: 'Repricing & Outbox Tự động' },
       { to: '/competitors', label: 'Đối chiếu Đối thủ & Price-War', badgeKey: 'alerts' },
-      { to: '/approvals', label: 'Phê duyệt & Deal Desk', badgeKey: 'approvals' },
+      { to: '/approvals', label: 'Phê duyệt, Deal Desk & SLA', badgeKey: 'approvals' },
       { to: '/reports', label: 'Báo cáo BI & Kiểm toán' }
     ]
   },
@@ -31,9 +33,11 @@ const NAV_GROUPS = [
 const ROUTE_TITLES = {
   '/': 'Tổng quan Điều hành Chính sách Giá',
   '/pricelists': 'Quản lý Bảng giá Đa tầng & Máy trạng thái Phê duyệt',
-  '/simulator': 'Công cụ Mô phỏng Giá & Biên Lợi nhuận Đa kênh',
+  '/version-diff': 'So sánh Phiên bản Bảng giá (Diff) & Import Hàng loạt',
+  '/simulator': 'Công cụ Mô phỏng Giá, Biên Lợi nhuận & Độ Co giãn Cầu',
+  '/repricing': 'Tái định giá Tự động (Repricing Rules), Cầu chì & Hàng đợi Outbox',
   '/competitors': 'Đối chiếu Giá Đối thủ & Hàng đợi Chiến tranh giá',
-  '/approvals': 'Trung tâm Phê duyệt Bảng giá & Deal Desk Ngoại lệ',
+  '/approvals': 'Trung tâm Phê duyệt Bảng giá, Deal Desk & Ma trận SLA',
   '/reports': 'Báo cáo Quản trị BI & Nhật ký Kiểm toán Giá',
   '/masters/product-costs': 'Master Data: Danh mục SKU & Giá vốn Chuẩn (Landed Cost)',
   '/masters/customer-tiers': 'Master Data: Hạng Khách hàng & Bậc Sản lượng MOQ',
@@ -47,6 +51,7 @@ const ROUTE_TITLES = {
 export default function Layout({ session, badges = {}, onLogout, onOpenLogin, toast, children }) {
   const [menuQuery, setMenuQuery] = useState('');
   const [exporting, setExporting] = useState('');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const location = useLocation();
 
   const filteredGroups = useMemo(() => {
@@ -84,7 +89,14 @@ export default function Layout({ session, badges = {}, onLogout, onOpenLogin, to
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      {mobileNavOpen && (
+        <div
+          className="mobile-nav-backdrop"
+          onClick={() => setMobileNavOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+      <aside className={`sidebar${mobileNavOpen ? ' open' : ''}`}>
         <div className="brand-box">
           <div className="brand-title">
             <span className="brand-mark">MP</span>
@@ -113,6 +125,7 @@ export default function Layout({ session, badges = {}, onLogout, onOpenLogin, to
                     key={item.to}
                     to={item.to}
                     end={item.end}
+                    onClick={() => setMobileNavOpen(false)}
                     className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
                   >
                     <span>{item.label}</span>
@@ -128,7 +141,15 @@ export default function Layout({ session, badges = {}, onLogout, onOpenLogin, to
       <div className="main-area">
         <header className="topbar">
           <div className="topbar-left">
-            <div>
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              aria-label="Mở menu"
+              onClick={() => setMobileNavOpen((v) => !v)}
+            >
+              ☰
+            </button>
+            <div style={{ minWidth: 0 }}>
               <div className="topbar-title">{pageTitle}</div>
               <div className="topbar-sub">
                 Quản trị bảng giá đa kênh · Bảo vệ giá sàn · Kiểm soát biên lợi nhuận 2026

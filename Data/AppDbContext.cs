@@ -18,6 +18,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> opt) : DbContext
     public DbSet<CompetitorPrice> CompetitorPrices => Set<CompetitorPrice>();
     public DbSet<PriceOverrideRequest> PriceOverrideRequests => Set<PriceOverrideRequest>();
     public DbSet<PriceAuditLog> PriceAuditLogs => Set<PriceAuditLog>();
+    public DbSet<PriceScenario> PriceScenarios => Set<PriceScenario>();
+    public DbSet<DynamicPricingRule> DynamicPricingRules => Set<DynamicPricingRule>();
+    public DbSet<PriceSyncOutbox> PriceSyncOutboxes => Set<PriceSyncOutbox>();
+    public DbSet<ApprovalMatrixRule> ApprovalMatrixRules => Set<ApprovalMatrixRule>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -34,5 +38,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> opt) : DbContext
         b.Entity<PriceOverrideRequest>().HasIndex(x => new { x.OrgId, x.OverrideCode }).IsUnique();
         b.Entity<CompetitorPrice>().HasIndex(x => new { x.OrgId, x.ItemCode, x.CompetitorChannel });
         b.Entity<PriceAuditLog>().HasIndex(x => new { x.OrgId, x.CreatedAt });
+        b.Entity<PriceScenario>().HasIndex(x => new { x.OrgId, x.ScenarioCode }).IsUnique();
+        b.Entity<DynamicPricingRule>().HasIndex(x => new { x.OrgId, x.RuleCode }).IsUnique();
+        b.Entity<PriceSyncOutbox>().HasIndex(x => new { x.OrgId, x.OutboxCode }).IsUnique();
+        b.Entity<ApprovalMatrixRule>().HasIndex(x => new { x.OrgId, x.MatrixCode }).IsUnique();
     }
 }

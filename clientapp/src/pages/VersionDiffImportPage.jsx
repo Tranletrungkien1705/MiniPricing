@@ -1,0 +1,244 @@
+import React, { useEffect, useState } from 'react';
+import { apiFetch, downloadBinary, fmtPct, fmtVnd } from '../api';
+
+export default function VersionDiffImportPage({ toast }) {
+  const [tab, setTab] = useState('diff');
+  const [lists, setLists] = useState([]);
+  const [baseCode, setBaseCode] = useState('');
+  const [targetCode, setTargetCode] = useState('');
+  const [diffRows, setDiffRows] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+  const [diffBusy, setDiffBusy] = useState(false);
+
+  // Bulk import state
+  const [importTargetCode, setImportTargetCode] = useState('');
+  const [csvText, setCsvText] = useState('ItemCode,Tier,Price,UomCode,MinQty\nDEN-MAN-HINH-PRO,Default,795000,CAI,1\nHUB-USBC-8IN1,Retail-Shopee,569000,CAI,1');
+  const [confirmExtreme, setConfirmExtreme] = useState(false);
+  const [importResult, setImportResult] = useState(null);
+  const [importing, setImporting] = useState(false);
+
+  useEffect(() => {
+    apiFetch('/api/spa/pricelists')
+      .then((r) => {
+        const items = r.items || [];
+        setLists(items);
+        if (items.length >= 2) {
+          setBaseCode(items[0].code);
+          setTargetCode(items[1].code);
+        } else if (items.length === 1) {
+          setBaseCode(items[0].code);
+          setTargetCode(items[0].code);
+        }
+        const draft = items.find((x) => x.status === 'Draft') || items[0];
+        if (draft) setImportTargetCode(draft.code);
+      })
+      .catch((e) => toast(e.message, 'error'));
+  }, []);
+
+  async function runDiff() {
+    if (!baseCode || !targetCode) return;
+    setDiffBusy(true);
+    try {
+      const r = await apiFetch(`/api/v2/pricelists/diff?baseCode=${encodeURIComponent(baseCode)}&targetCode=${encodeURIComponent(targetCode)}`);
+      setDiffRows(r.items || []);
+      setPage(1);
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setDiffBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (baseCode && targetCode) runDiff();
+  }, [baseCode, targetCode]);
+
+  async function handleBulkImport(e) {
+    e.preventDefault();
+    if (!importTargetCode) { toast('Vui lòng chọn bảng giá Draft đích.', 'error'); return; }
+    setImporting(true);
+    try {
+      const r = await apiFetch(`/api/v2/pricelists/${encodeURIComponent(importTargetCode)}/bulk-import`, {
+        method: 'POST',
+        body: JSON.stringify({ csvText, confirmExtremeVariance: confirmExtreme })
+      });
+      setImportResult(r);
+      toast(`Đã import ${r.imported} dòng thành công${r.failed > 0 ? `, lỗi ${r.failed} dòng` : ''}.`, r.failed > 0 ? 'warn' : 'ok');
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  const totalPages = Math.max(1, Math.ceil(diffRows.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const sliced = diffRows.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="tabs-row">
+        <button type="button" className={`tab-btn${tab === 'diff' ? ' active' : ''}`} onClick={() => setTab('diff')}>
+          1. So sánh Phiên bản Bảng giá (Version Diff)
+        </button>
+        <button type="button" className={`tab-btn${tab === 'import' ? ' active' : ''}`} onClick={() => setTab('import')}>
+          2. Import Hàng loạt CSV / JSON vào Draft
+        </button>
+      </div>
+
+      {tab === 'diff' ? (
+        <div className="card">
+          <div className="toolbar">
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700 }}>Đối chiếu Biến động Giá giữa 2 Phiên bản Bảng giá</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                Phát hiện biến động đột biến &gt;= 25% (Anti-Fat-Finger), thêm mới/gỡ bỏ SKU và trạng thái Margin Guardrail.
+              </div>
+            </div>
+            <div className="toolbar-group">
+              <button
+                type="button"
+                className="btn btn-sm btn-excel"
+                disabled={!baseCode || !targetCode}
+                onClick={() => downloadBinary(`/api/v2/pricelists/diff/export.xlsx?baseCode=${encodeURIComponent(baseCode)}&targetCode=${encodeURIComponent(targetCode)}`, `diff-${baseCode}-vs-${targetCode}.xlsx`)}
+              >
+                Xuất Excel (.xlsx)
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-pdf"
+                disabled={!baseCode || !targetCode}
+                onClick={() => downloadBinary(`/api/v2/pricelists/diff/export.pdf?baseCode=${encodeURIComponent(baseCode)}&targetCode=${encodeURIComponent(targetCode)}`, `diff-${baseCode}-vs-${targetCode}.pdf`)}
+              >
+                In / Tải PDF
+              </button>
+            </div>
+          </div>
+
+          <div className="toolbar">
+            <div className="toolbar-group">
+              <select className="select" value={baseCode} onChange={(e) => setBaseCode(e.target.value)}>
+                {lists.map((l) => <option key={l.code} value={l.code}>Gốc: {l.code} ({l.status})</option>)}
+              </select>
+              <span>→</span>
+              <select className="select" value={targetCode} onChange={(e) => setTargetCode(e.target.value)}>
+                {lists.map((l) => <option key={l.code} value={l.code}>Đích: {l.code} ({l.status})</option>)}
+              </select>
+              <button type="button" className="btn btn-sm btn-primary" disabled={diffBusy} onClick={runDiff}>
+                {diffBusy ? 'Đang so sánh...' : 'So sánh ngay'}
+              </button>
+            </div>
+          </div>
+
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th>Tier</th>
+                  <th className="num">Giá {baseCode}</th>
+                  <th className="num">Giá {targetCode}</th>
+                  <th className="num">Chênh lệch</th>
+                  <th className="num">%</th>
+                  <th className="num">Biên đích</th>
+                  <th>Biến động</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sliced.length === 0 ? (
+                  <tr><td colSpan={8} style={{ textAlign: 'center', padding: 20, color: 'var(--muted)' }}>Chưa có dữ liệu so sánh.</td></tr>
+                ) : (
+                  sliced.map((r, i) => (
+                    <tr key={`${r.itemCode}-${r.tier}-${i}`}>
+                      <td className="mono"><strong>{r.itemCode}</strong></td>
+                      <td>{r.tier}</td>
+                      <td className="num">{r.basePriceVnd != null ? fmtVnd(r.basePriceVnd) : '—'}</td>
+                      <td className="num"><strong>{r.targetPriceVnd != null ? fmtVnd(r.targetPriceVnd) : '—'}</strong></td>
+                      <td className="num">{r.deltaVnd != null ? fmtVnd(r.deltaVnd) : '—'}</td>
+                      <td className="num">{r.deltaPct != null ? fmtPct(r.deltaPct) : '—'}</td>
+                      <td className="num">{r.targetMarginPct != null ? fmtPct(r.targetMarginPct) : '—'}</td>
+                      <td>
+                        <span className={`badge ${
+                          r.changeType === 'EXTREME_VARIANCE' ? 'badge-danger'
+                            : r.changeType === 'ADDED' || r.changeType === 'CHANGED' ? 'badge-warn'
+                              : r.changeType === 'REMOVED' ? 'badge-muted' : 'badge-ok'
+                        }`}>
+                          {r.changeType}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="pagination-bar">
+            <span>Trang {safePage} / {totalPages} · Tổng {diffRows.length} dòng đối chiếu</span>
+            <div className="toolbar-group">
+              <select className="select" value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}>
+                <option value={15}>15 dòng/trang</option>
+                <option value={25}>25 dòng/trang</option>
+                <option value={50}>50 dòng/trang</option>
+              </select>
+              <button type="button" className="btn btn-sm" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>Trước</button>
+              <button type="button" className="btn btn-sm" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)}>Sau</button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="card">
+          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>
+            Import Hàng loạt CSV vào Bảng giá Draft (Có Anti-Fat-Finger)
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 12 }}>
+            Định dạng mỗi dòng: <code>ItemCode,Tier,Price[,UomCode,MinQty]</code>. Hệ thống tự tính LandedCost, NetMarginPct, FloorPrice và chặn lỗi gõ nhầm lệch &gt;25%.
+          </div>
+
+          <form onSubmit={handleBulkImport} className="form-grid">
+            <div className="field">
+              <label>Bảng giá Đích (Khuyên dùng trạng thái Draft)</label>
+              <select className="select" value={importTargetCode} onChange={(e) => setImportTargetCode(e.target.value)}>
+                {lists.map((l) => (
+                  <option key={l.code} value={l.code}>{l.code} — {l.name} ({l.status})</option>
+                ))}
+              </select>
+            </div>
+            <div className="field" style={{ justifyContent: 'flex-end' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input type="checkbox" checked={confirmExtreme} onChange={(e) => setConfirmExtreme(e.target.checked)} />
+                Xác nhận cho phép biến động giá &gt;= 25% (Anti-Fat-Finger Override)
+              </label>
+            </div>
+            <div className="field full">
+              <label>Dữ liệu CSV / Dán trực tiếp từ Excel</label>
+              <textarea
+                className="textarea mono"
+                rows={8}
+                value={csvText}
+                onChange={(e) => setCsvText(e.target.value)}
+              />
+            </div>
+            <div className="field full">
+              <button type="submit" className="btn btn-primary" disabled={importing}>
+                {importing ? 'Đang import...' : 'Thực thi Import Hàng loạt'}
+              </button>
+            </div>
+          </form>
+
+          {importResult && (
+            <div className={`alert-banner ${importResult.failed > 0 ? 'alert-warn' : 'alert-ok'}`} style={{ marginTop: 14 }}>
+              <strong>Kết quả Import ({importResult.priceListCode}): Thành công {importResult.imported} dòng · Lỗi {importResult.failed} dòng</strong>
+              {(importResult.errors || []).map((err, i) => (
+                <div key={i} style={{ fontSize: 12, marginTop: 4 }}>
+                  {err.itemCode} ({err.tier}): {err.error}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

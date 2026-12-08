@@ -447,8 +447,9 @@ app.MapGet("/api/v1/export/pricing.pdf", async (string? scope, AppDbContext db, 
         $"minipricing-bang-gia-chinh-sach-2026-{DateTime.Now:yyyyMMdd}.pdf");
 }).RequireAuthorization();
 
-// V2 Master & BI Endpoints
+// V2 Master, BI & Wave 2-3 Enterprise Endpoints
 app.MapMasterAndBiEndpoints();
+app.MapWave23Endpoints();
 
 // React SPA Client-Side Routing fallback
 app.MapFallbackToFile("index.html");

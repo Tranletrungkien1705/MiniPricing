@@ -212,4 +212,92 @@ public class EnterpriseFlowTests
             Assert.Contains("healthBuckets", biJson);
         }
     }
+
+    [Fact]
+    public async Task Wave23_Elasticity_Repricing_VersionDiff_BulkImport_And_SlaEscalation_Work()
+    {
+        var dbFile = Path.Combine(Path.GetTempPath(), $"minipricing_w23_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateFactory(dbFile, withTestAuth: true);
+            using var client = factory.CreateClient();
+            client.DefaultRequestHeaders.Add("X-Test-Role", "Admin");
+
+            // 1. Elasticity curve + Save scenario + Push to Draft
+            var rEl = await client.PostAsJsonAsync("/api/v2/simulator/elasticity", new
+            {
+                itemCode = "DEN-MAN-HINH-PRO",
+                channelCode = "TIKTOK",
+                baseUnitVolume = 300,
+                priceElasticityCoeff = -1.5m
+            });
+            Assert.Equal(HttpStatusCode.OK, rEl.StatusCode);
+            var elJson = await rEl.Content.ReadAsStringAsync();
+            Assert.Contains("optimalPoint", elJson);
+
+            var rSc = await client.PostAsJsonAsync("/api/v2/simulator/scenarios", new
+            {
+                scenarioName = "Test Elasticity Push",
+                itemCode = "DEN-MAN-HINH-PRO",
+                channelCode = "TIKTOK",
+                customerTierCode = "Retail-TikTok",
+                qty = 1,
+                basePriceVnd = 790000m,
+                baseUnitVolume = 300,
+                priceElasticityCoeff = -1.5m,
+                simulatedPriceVnd = 759000m,
+                projectedVolume = 318,
+                projectedRevenueVnd = 241362000m,
+                projectedGrossProfitVnd = 48000000m,
+                netMarginPct = 15.2m,
+                guardrailVerdict = "PASS"
+            });
+            Assert.Equal(HttpStatusCode.OK, rSc.StatusCode);
+            var scDoc = JsonDocument.Parse(await rSc.Content.ReadAsStringAsync());
+            var scId = scDoc.RootElement.GetProperty("id").GetInt64();
+            var rPush = await client.PostAsync($"/api/v2/simulator/scenarios/{scId}/push-to-draft", null);
+            Assert.Equal(HttpStatusCode.OK, rPush.StatusCode);
+
+            // 2. Dynamic Repricing + Circuit Breaker + Outbox
+            var rRep = await client.PostAsJsonAsync("/api/v2/repricing/run", new { applyToDraft = true });
+            Assert.Equal(HttpStatusCode.OK, rRep.StatusCode);
+            var repJson = await rRep.Content.ReadAsStringAsync();
+            Assert.Contains("circuitTrippedCount", repJson);
+            Assert.Contains("HUB-USBC-8IN1", repJson);
+
+            // 3. Version Diff + Bulk Import + Exports (XLSX PK + PDF %PDF-)
+            var rDiff = await client.GetAsync("/api/v2/pricelists/diff?baseCode=PL-2026-Q2&targetCode=PL-REPRICE-AUTO");
+            Assert.Equal(HttpStatusCode.OK, rDiff.StatusCode);
+
+            var rImp = await client.PostAsJsonAsync("/api/v2/pricelists/PL-REPRICE-AUTO/bulk-import", new
+            {
+                csvText = "ItemCode,Tier,Price\nGIA-DO-DUAL-ARM,Default,1249000",
+                confirmExtremeVariance = true
+            });
+            Assert.Equal(HttpStatusCode.OK, rImp.StatusCode);
+            Assert.Contains("\"imported\":1", await rImp.Content.ReadAsStringAsync());
+
+            var rXlsx = await client.GetByteArrayAsync("/api/v2/repricing/export.xlsx");
+            Assert.Equal((byte)'P', rXlsx[0]);
+            Assert.Equal((byte)'K', rXlsx[1]);
+
+            var rPdf = await client.GetByteArrayAsync("/api/v2/overrides/export.pdf");
+            Assert.Equal((byte)'%', rPdf[0]);
+            Assert.Equal((byte)'P', rPdf[1]);
+            Assert.Equal((byte)'D', rPdf[2]);
+            Assert.Equal((byte)'F', rPdf[3]);
+
+            // 4. Approval Matrix & Manual SLA Escalation
+            var rMtx = await client.GetAsync("/api/v2/approval-matrix");
+            Assert.Equal(HttpStatusCode.OK, rMtx.StatusCode);
+            Assert.Contains("MTX-L1-DEALDESK", await rMtx.Content.ReadAsStringAsync());
+
+            var rEsc = await client.PostAsync("/api/v2/overrides/escalate-sla", null);
+            Assert.Equal(HttpStatusCode.OK, rEsc.StatusCode);
+        }
+        finally
+        {
+            if (File.Exists(dbFile)) File.Delete(dbFile);
+        }
+    }
 }
