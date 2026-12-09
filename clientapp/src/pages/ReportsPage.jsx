@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { apiFetch, downloadBinary, fmtDate, fmtPct, fmtVnd } from '../api';
+import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd } from '../api';
 import MasterTable from '../components/MasterTable';
+import { useVinaPageExport } from '../vinacore-ui';
 
 export default function ReportsPage({ toast }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -25,24 +26,121 @@ export default function ReportsPage({ toast }) {
     apiFetch(`/api/v2/reports/audit?${qs}`).then(setAudit).catch((e) => toast(e.message, 'error'));
   }, [auditSearch, auditPage, auditSize]);
 
-  async function doExport(kind) {
-    try {
-      if (kind === 'xlsx') {
-        await downloadBinary('/api/v1/export/pricing.xlsx', 'minipricing-bi-reports-2026.xlsx');
-        toast('Đã xuất Báo cáo BI Excel (.xlsx).', 'ok');
-      } else {
-        await downloadBinary('/api/v1/export/pricing.pdf', 'minipricing-bi-reports-2026.pdf');
-        toast('Đã xuất Báo cáo BI PDF (.pdf).', 'ok');
-      }
-    } catch (e) {
-      toast(e.message, 'error');
-    }
-  }
-
   const tierRows = bi?.marginByTier || [];
   const channelRows = bi?.marginByChannel || [];
   const hb = bi?.healthBuckets || { criticalLoss: 0, floorBreach: 0, warning: 0, healthy: 0 };
   const totalHealth = Math.max(1, hb.criticalLoss + hb.floorBreach + hb.warning + hb.healthy);
+
+  useVinaPageExport({
+    title: tab === 'violations'
+      ? 'Báo cáo Vi phạm Ngưỡng Giá sàn'
+      : tab === 'ppi'
+        ? 'Báo cáo Chỉ số Cạnh tranh PPI'
+        : tab === 'audit'
+          ? 'Nhật ký Kiểm toán Lịch sử Giá'
+          : 'Phân bổ Biên Lợi nhuận theo Hạng & Kênh',
+    onExportExcel: () => {
+      if (tab === 'violations') {
+        const rows = bi?.violations || [];
+        return exportTableXlsx(
+          'Danh sách SKU Vi phạm Ngưỡng Giá sàn / Mục tiêu',
+          'ViPhamGiaSan',
+          ['Bảng giá', 'SKU', 'Hạng', 'Đơn giá', 'Giá sàn', 'Biên ròng', 'Trạng thái'],
+          rows.map((v) => [v.priceListCode, v.itemCode, v.tier, fmtVnd(v.priceVnd), fmtVnd(v.floorPriceVnd), fmtPct(v.netMarginPct), v.guardrailStatus]),
+          'bao-cao-vi-pham-gia-san',
+          `Đạt chuẩn: ${hb.healthy} · Cảnh báo: ${hb.warning} · Vi phạm sàn: ${hb.floorBreach} · Lỗ ròng: ${hb.criticalLoss}`
+        );
+      }
+      if (tab === 'ppi') {
+        const rows = bi?.ppiRows || [];
+        return exportTableXlsx(
+          'Chỉ số Định vị Giá Cạnh tranh Thị trường (PPI)',
+          'ChiSoPPI',
+          ['SKU', 'Đối thủ', 'Chỉ số PPI', 'Trạng thái cảnh báo', 'Cầu chì BẬT'],
+          rows.map((p) => [p.itemCode, p.competitorName, String(p.ppiIndex), p.alertStatus, p.circuitBreakerTriggered ? 'Có' : 'Không']),
+          'bao-cao-chi-so-canh-tranh-ppi',
+          `Tổng ${rows.length} dòng so sánh thị trường (PPI = 100 là ngang giá đối thủ)`
+        );
+      }
+      if (tab === 'audit') {
+        const rows = audit?.items || [];
+        return exportTableXlsx(
+          'Sổ Nhật ký Kiểm toán Biến động Giá (Price Audit Ledger)',
+          'KiemToanGia',
+          ['Thời gian', 'Hành động', 'Bảng giá', 'SKU', 'Hạng', 'Giá cũ', 'Giá mới', 'Biến động', 'Người thực hiện', 'Lý do'],
+          rows.map((r) => [
+            fmtDate(r.createdAt), r.action, r.priceListCode || '', r.itemCode || '', r.tier || '',
+            fmtVnd(r.oldPriceVnd), fmtVnd(r.newPriceVnd), r.deltaPct !== null ? fmtPct(r.deltaPct) : '—',
+            r.actorId || '', r.reason || ''
+          ]),
+          'nhat-ky-kiem-toan-lich-su-gia',
+          `Tổng ${audit?.totalCount || rows.length} bản ghi nhật ký kiểm toán`
+        );
+      }
+      const combined = [
+        ...channelRows.map((c) => ['Kênh bán', c.channelCode, c.channelType, String(c.skuCount), fmtPct(c.totalFeePct), fmtPct(c.expectedRtoPct), fmtPct(c.avgNetMarginPct)]),
+        ...tierRows.map((t) => ['Hạng KH', t.tier, 'CustomerTier', String(t.skuCount), '—', '—', fmtPct(t.avgNetMarginPct)])
+      ];
+      return exportTableXlsx(
+        'Phân bổ Biên Lợi nhuận theo Kênh bán & Hạng Khách hàng 2026',
+        'BienTheoKenhHang',
+        ['Nhóm', 'Mã Kênh / Hạng', 'Loại', 'Số SKU', 'Phí kênh %', 'RTO %', 'Biên ròng TB'],
+        combined,
+        'phan-bo-bien-loi-nhuan-kenh-hang',
+        `Kênh: ${channelRows.length} · Hạng KH: ${tierRows.length}`
+      );
+    },
+    onExportPdf: () => {
+      if (tab === 'violations') {
+        const rows = bi?.violations || [];
+        return exportTablePdf(
+          'BÁO CÁO VI PHẠM NGƯỠNG GIÁ SÀN & SỨC KHỎE DANH MỤC',
+          `Đạt chuẩn: ${hb.healthy} · Cảnh báo: ${hb.warning} · Vi phạm sàn: ${hb.floorBreach} · Lỗ ròng: ${hb.criticalLoss}`,
+          ['Bảng giá', 'SKU', 'Hạng', 'Đơn giá', 'Giá sàn', 'Biên ròng', 'Trạng thái'],
+          rows.map((v) => [v.priceListCode, v.itemCode, v.tier, fmtVnd(v.priceVnd), fmtVnd(v.floorPriceVnd), fmtPct(v.netMarginPct), v.guardrailStatus]),
+          false,
+          'bao-cao-vi-pham-gia-san'
+        );
+      }
+      if (tab === 'ppi') {
+        const rows = bi?.ppiRows || [];
+        return exportTablePdf(
+          'BÁO CÁO CHỈ SỐ ĐỊNH VỊ GIÁ CẠNH TRANH (PPI)',
+          `100 = Ngang giá đối thủ · Tổng ${rows.length} dòng`,
+          ['SKU', 'Đối thủ', 'PPI', 'Cảnh báo', 'Cầu chì'],
+          rows.map((p) => [p.itemCode, p.competitorName, String(p.ppiIndex), p.alertStatus, p.circuitBreakerTriggered ? 'BẬT' : 'Tắt']),
+          false,
+          'bao-cao-chi-so-canh-tranh-ppi'
+        );
+      }
+      if (tab === 'audit') {
+        const rows = audit?.items || [];
+        return exportTablePdf(
+          'NHẬT KÝ KIỂM TOÁN LỊCH SỬ BIẾN ĐỘNG GIÁ',
+          `Tổng ${audit?.totalCount || rows.length} bản ghi`,
+          ['Thời gian', 'Hành động', 'Bảng giá', 'SKU', 'Giá cũ', 'Giá mới', 'Người TH', 'Lý do'],
+          rows.map((r) => [
+            fmtDate(r.createdAt), r.action, r.priceListCode || '', r.itemCode || '',
+            fmtVnd(r.oldPriceVnd), fmtVnd(r.newPriceVnd), r.actorId || '', r.reason || ''
+          ]),
+          true,
+          'nhat-ky-kiem-toan-lich-su-gia'
+        );
+      }
+      const combined = [
+        ...channelRows.map((c) => ['Kênh', c.channelCode, c.channelType, String(c.skuCount), fmtPct(c.totalFeePct), fmtPct(c.expectedRtoPct), fmtPct(c.avgNetMarginPct)]),
+        ...tierRows.map((t) => ['Hạng', t.tier, 'Tier', String(t.skuCount), '—', '—', fmtPct(t.avgNetMarginPct)])
+      ];
+      return exportTablePdf(
+        'PHÂN BỔ BIÊN LỢI NHUẬN THEO KÊNH BÁN & HẠNG KHÁCH HÀNG',
+        `Tổng hợp biên lợi nhuận ròng sau phí sàn, hoàn COD & thuế`,
+        ['Nhóm', 'Kênh / Hạng', 'Loại', 'SKU', 'Phí kênh', 'RTO', 'Biên TB'],
+        combined,
+        false,
+        'phan-bo-bien-loi-nhuan-kenh-hang'
+      );
+    }
+  }, [tab, bi, audit, channelRows, tierRows, hb]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -61,10 +159,6 @@ export default function ReportsPage({ toast }) {
             <button type="button" className={`tab-btn${tab === 'audit' ? ' active' : ''}`} onClick={() => { setTab('audit'); setSearchParams({ tab: 'audit' }); }}>
               4. Nhật ký Kiểm toán Lịch sử Giá
             </button>
-          </div>
-          <div className="toolbar-group">
-            <button type="button" className="btn btn-sm btn-excel" onClick={() => doExport('xlsx')}>Xuất Excel (.xlsx)</button>
-            <button type="button" className="btn btn-sm btn-pdf" onClick={() => doExport('pdf')}>In / Tải PDF</button>
           </div>
         </div>
       </div>

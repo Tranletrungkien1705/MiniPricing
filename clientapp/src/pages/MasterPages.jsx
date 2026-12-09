@@ -1,6 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { apiFetch, fmtDate, fmtDateInput, fmtPct, fmtVnd } from '../api';
+import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtDateInput, fmtPct, fmtVnd, slugifyFileName } from '../api';
+import { ModalBackdrop } from '../components/BackdropOverlay';
 import MasterTable from '../components/MasterTable';
+import { useVinaPageExport } from '../vinacore-ui';
+
+function formatMasterCell(col, row) {
+  if (col.exportValue) return col.exportValue(row);
+  const val = row[col.key];
+  if (val === null || val === undefined) return '—';
+  if (typeof val === 'boolean') return val ? 'Active' : 'Ngừng';
+  const k = String(col.key || '').toLowerCase();
+  if (k.endsWith('vnd')) return fmtVnd(val);
+  if (k.endsWith('pct')) return fmtPct(val);
+  if (k.endsWith('at') || k.includes('date')) return fmtDate(val);
+  return String(val);
+}
 
 function GenericMasterCrudPage({
   title,
@@ -13,7 +27,9 @@ function GenericMasterCrudPage({
   fields,
   defaultForm,
   toast,
-  addLabel = '+ Thêm mới'
+  addLabel = '+ Thêm mới',
+  exportSlug,
+  skipPageExport = false
 }) {
   const [data, setData] = useState({ items: [], page: 1, pageSize: 15, totalCount: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
@@ -38,6 +54,31 @@ function GenericMasterCrudPage({
   }
 
   useEffect(() => { load(); }, [endpoint, search, page, pageSize]);
+
+  useVinaPageExport(
+    skipPageExport
+      ? null
+      : {
+          title,
+          onExportExcel: () => exportTableXlsx(
+            title,
+            title.slice(0, 28),
+            columns.map((c) => c.label),
+            (data.items || []).map((r) => columns.map((c) => formatMasterCell(c, r))),
+            exportSlug || slugifyFileName(title),
+            subtitle || `Tổng ${data.totalCount || (data.items || []).length} bản ghi`
+          ),
+          onExportPdf: () => exportTablePdf(
+            title.toUpperCase(),
+            subtitle || `Trang ${data.page || page}/${data.totalPages || 1} · Tổng ${data.totalCount || 0} bản ghi`,
+            columns.map((c) => c.label),
+            (data.items || []).map((r) => columns.map((c) => formatMasterCell(c, r))),
+            columns.length >= 8,
+            exportSlug || slugifyFileName(title)
+          )
+        },
+    [skipPageExport, title, subtitle, columns, data, exportSlug, page]
+  );
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -107,8 +148,12 @@ function GenericMasterCrudPage({
       />
 
       {modalOpen && (
-        <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <ModalBackdrop
+          className="modal-backdrop"
+          onClose={() => setModalOpen(false)}
+          label={isEditing ? `Cập nhật ${title}` : `Thêm mới ${title}`}
+        >
+          <div className="modal-card">
             <div className="modal-header">
               <strong>{isEditing ? `Cập nhật ${title}` : `Thêm mới ${title}`}</strong>
               <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)}>✕</button>
@@ -156,7 +201,7 @@ function GenericMasterCrudPage({
               </div>
             </form>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </>
   );
@@ -188,7 +233,7 @@ export function ProductCostsPage({ toast }) {
         { key: 'inboundFreightVnd', label: 'Cước VC', align: 'right', render: (r) => fmtVnd(r.inboundFreightVnd) },
         { key: 'landedCostVnd', label: 'Landed Cost', align: 'right', render: (r) => <strong>{fmtVnd(r.landedCostVnd)}</strong> },
         { key: 'vatRatePct', label: 'VAT', align: 'right', render: (r) => `${r.vatRatePct}%` },
-        { key: 'agingDays', label: 'Tuổi tồn', align: 'right', render: (r) => r.agingDays > 90 ? <span className="badge badge-warn">{r.agingDays} ngày</span> : `${r.agingDays} ngày` },
+        { key: 'agingDays', label: 'Tuổi tồn', align: 'right', exportValue: (r) => `${r.agingDays} ngày`, render: (r) => r.agingDays > 90 ? <span className="badge badge-warn">{r.agingDays} ngày</span> : `${r.agingDays} ngày` },
         { key: 'isActive', label: 'Trạng thái', render: (r) => <span className={`badge ${r.isActive ? 'badge-ok' : 'badge-muted'}`}>{r.isActive ? 'Active' : 'Ngừng'}</span> }
       ]}
       fields={[
@@ -210,9 +255,71 @@ export function ProductCostsPage({ toast }) {
 }
 
 export function CustomerTiersPage({ toast }) {
+  const [tierSubTab, setTierSubTab] = useState('tiers');
+
+  useVinaPageExport({
+    title: tierSubTab === 'brackets' ? 'Bậc Sản lượng MOQ & Chiết khấu Bậc thang' : 'Hạng Khách hàng & Hạn mức Công nợ',
+    onExportExcel: async () => {
+      if (tierSubTab === 'brackets') {
+        const res = await apiFetch('/api/v2/masters/volume-brackets?page=1&pageSize=100');
+        const rows = res.items || [];
+        return exportTableXlsx(
+          'Bậc Sản lượng MOQ & Chiết khấu Bậc thang',
+          'BacSanLuongMOQ',
+          ['Mã bậc', 'Tên bậc số lượng', 'Kênh', 'Hạng liên kết', 'Từ SL', 'Đến SL', 'CK bậc (%)', 'Trạng thái'],
+          rows.map((r) => [r.bracketCode, r.bracketName, r.channelCode || 'Tất cả', r.tierCode, String(r.minQty), String(r.maxQty ?? 'Không giới hạn'), fmtPct(r.extraDiscountPct), r.isActive ? 'Active' : 'Off']),
+          'bac-san-luong-moq'
+        );
+      }
+      const res = await apiFetch('/api/v2/masters/customer-tiers?page=1&pageSize=100');
+      const rows = res.items || [];
+      return exportTableXlsx(
+        'Danh mục Hạng Khách hàng & Hạn mức Công nợ',
+        'HangKhachHang',
+        ['Mã hạng', 'Tên hạng khách hàng', 'Nhóm', 'CK mặc định', 'Công nợ (ngày)', 'KPI Quý tối thiểu', 'Trần Deal Desk', 'Fallback', 'Trạng thái'],
+        rows.map((r) => [r.tierCode, r.tierName, r.tierGroup, fmtPct(r.defaultDiscountPct), `${r.creditTermDays} ngày`, fmtVnd(r.minQuarterlyQuotaVnd), fmtPct(r.maxOverridePct), r.fallbackTierCode || '—', r.isActive ? 'Active' : 'Off']),
+        'hang-khach-hang-han-muc'
+      );
+    },
+    onExportPdf: async () => {
+      if (tierSubTab === 'brackets') {
+        const res = await apiFetch('/api/v2/masters/volume-brackets?page=1&pageSize=100');
+        const rows = res.items || [];
+        return exportTablePdf(
+          'BẬC SẢN LƯỢNG MOQ & CHIẾT KHẤU BẬC THANG',
+          'Tự động áp dụng chiết khấu khi số lượng đặt hàng chạm ngưỡng MinQty – MaxQty',
+          ['Mã bậc', 'Tên bậc số lượng', 'Kênh', 'Hạng LK', 'Từ SL', 'Đến SL', 'CK bậc', 'TT'],
+          rows.map((r) => [r.bracketCode, r.bracketName, r.channelCode || 'Tất cả', r.tierCode, String(r.minQty), String(r.maxQty ?? '∞'), fmtPct(r.extraDiscountPct), r.isActive ? 'Active' : 'Off']),
+          false,
+          'bac-san-luong-moq'
+        );
+      }
+      const res = await apiFetch('/api/v2/masters/customer-tiers?page=1&pageSize=100');
+      const rows = res.items || [];
+      return exportTablePdf(
+        'DANH MỤC HẠNG KHÁCH HÀNG & HẠN MỨC CÔNG NỢ',
+        'Phân tầng chiết khấu chuẩn, thời hạn công nợ & trần ngoại lệ Deal Desk',
+        ['Mã hạng', 'Tên hạng', 'Nhóm', 'CK', 'Công nợ', 'KPI Quý', 'Trần Deal', 'Trạng thái'],
+        rows.map((r) => [r.tierCode, r.tierName, r.tierGroup, fmtPct(r.defaultDiscountPct), `${r.creditTermDays} ngày`, fmtVnd(r.minQuarterlyQuotaVnd), fmtPct(r.maxOverridePct), r.isActive ? 'Active' : 'Off']),
+        false,
+        'hang-khach-hang-han-muc'
+      );
+    }
+  }, [tierSubTab]);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="tabs-row">
+        <button type="button" className={`tab-btn${tierSubTab === 'tiers' ? ' active' : ''}`} onClick={() => setTierSubTab('tiers')}>
+          Hạng Khách hàng &amp; Công nợ
+        </button>
+        <button type="button" className={`tab-btn${tierSubTab === 'brackets' ? ' active' : ''}`} onClick={() => setTierSubTab('brackets')}>
+          Bậc Sản lượng MOQ
+        </button>
+      </div>
+      {tierSubTab === 'tiers' ? (
       <GenericMasterCrudPage
+        skipPageExport
         title="Danh mục Hạng Khách hàng & Hạn mức Công nợ"
         subtitle="Phân tầng chiết khấu chuẩn, thời hạn công nợ & trần ngoại lệ Deal Desk"
         endpoint="/api/v2/masters/customer-tiers"
@@ -250,8 +357,9 @@ export function CustomerTiersPage({ toast }) {
           { name: 'isActive', label: 'Kích hoạt', type: 'checkbox' }
         ]}
       />
-
+      ) : (
       <GenericMasterCrudPage
+        skipPageExport
         title="Bậc Sản lượng MOQ & Chiết khấu Bậc thang (Volume Brackets)"
         subtitle="Tự động áp dụng chiết khấu khi số lượng đặt hàng chạm ngưỡng MinQty – MaxQty"
         endpoint="/api/v2/masters/volume-brackets"
@@ -285,6 +393,7 @@ export function CustomerTiersPage({ toast }) {
           { name: 'isActive', label: 'Kích hoạt', type: 'checkbox' }
         ]}
       />
+      )}
     </div>
   );
 }
@@ -316,7 +425,7 @@ export function ChannelFeesPage({ toast }) {
         { key: 'affiliateDefaultPct', label: 'Affiliate %', align: 'right', render: (r) => fmtPct(r.affiliateDefaultPct) },
         { key: 'platformTaxWithholdingPct', label: 'Thuế sàn %', align: 'right', render: (r) => fmtPct(r.platformTaxWithholdingPct) },
         { key: 'expectedReturnRtoPct', label: 'Hoàn RTO %', align: 'right', render: (r) => fmtPct(r.expectedReturnRtoPct) },
-        { key: 'packagingCostVnd', label: 'Đóng gói + PiShip', align: 'right', render: (r) => fmtVnd(r.packagingCostVnd + r.piShipFixedVnd) }
+        { key: 'packagingCostVnd', label: 'Đóng gói + PiShip', align: 'right', exportValue: (r) => fmtVnd((r.packagingCostVnd || 0) + (r.piShipFixedVnd || 0)), render: (r) => fmtVnd(r.packagingCostVnd + r.piShipFixedVnd) }
       ]}
       fields={[
         { name: 'channelCode', label: 'Mã kênh (ChannelCode)', required: true, immutableOnEdit: true },
@@ -443,9 +552,9 @@ export function PromotionsPage({ toast }) {
         { key: 'promoType', label: 'Loại', render: (r) => <span className="badge badge-info">{r.promoType}</span> },
         { key: 'channelCode', label: 'Kênh' },
         { key: 'discountValue', label: 'Mức giảm', align: 'right', render: (r) => r.discountType === 'Pct' ? `${r.discountValue}%` : fmtVnd(r.discountValue) },
-        { key: 'budget', label: 'Ngân sách đã đốt', align: 'right', render: (r) => `${fmtVnd(r.burnedBudgetVnd)} / ${fmtVnd(r.budgetCapVnd)}` },
+        { key: 'budget', label: 'Ngân sách đã đốt', align: 'right', exportValue: (r) => `${fmtVnd(r.burnedBudgetVnd)} / ${fmtVnd(r.budgetCapVnd)}`, render: (r) => `${fmtVnd(r.burnedBudgetVnd)} / ${fmtVnd(r.budgetCapVnd)}` },
         { key: 'govNotificationNo', label: 'Số TB SCT', render: (r) => r.govNotificationNo || '—' },
-        { key: 'startAt', label: 'Thời gian', render: (r) => `${fmtDate(r.startAt)} → ${fmtDate(r.endAt)}` }
+        { key: 'startAt', label: 'Thời gian', exportValue: (r) => `${fmtDate(r.startAt)} → ${fmtDate(r.endAt)}`, render: (r) => `${fmtDate(r.startAt)} → ${fmtDate(r.endAt)}` }
       ]}
       fields={[
         { name: 'promoCode', label: 'Mã khuyến mãi', required: true, immutableOnEdit: true },
@@ -489,6 +598,25 @@ export function OrganizationsPage({ toast }) {
   }
 
   useEffect(() => { load(); }, [search, page, pageSize]);
+
+  useVinaPageExport({
+    title: 'Quản trị Tổ chức & Multi-Tenant',
+    onExportExcel: () => exportTableXlsx(
+      'Danh sách Tổ chức & Multi-Tenant',
+      'ToChucMultiTenant',
+      ['Org ID', 'Tên Tổ chức / Doanh nghiệp', 'API Key (Masked)', 'Gói dịch vụ', 'Trạng thái', 'Ngày tạo'],
+      (data.items || []).map((r) => [String(r.id), r.name, r.maskedApiKey || '', r.planTier, r.isActive ? 'Active' : 'Suspended', fmtDate(r.createdAt)]),
+      'to-chuc-multi-tenant'
+    ),
+    onExportPdf: () => exportTablePdf(
+      'QUẢN TRỊ TỔ CHỨC & MULTI-TENANT',
+      `Tổng ${data.totalCount || (data.items || []).length} tổ chức`,
+      ['Org ID', 'Tên Tổ chức / Doanh nghiệp', 'API Key (Masked)', 'Gói dịch vụ', 'Trạng thái', 'Ngày tạo'],
+      (data.items || []).map((r) => [String(r.id), r.name, r.maskedApiKey || '', r.planTier, r.isActive ? 'Active' : 'Suspended', fmtDate(r.createdAt)]),
+      false,
+      'to-chuc-multi-tenant'
+    )
+  }, [data]);
 
   async function registerOrg(e) {
     e.preventDefault();
@@ -544,8 +672,12 @@ export function OrganizationsPage({ toast }) {
       />
 
       {showNew && (
-        <div className="modal-backdrop" onClick={() => setShowNew(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <ModalBackdrop
+          className="modal-backdrop"
+          onClose={() => setShowNew(false)}
+          label="Đăng ký Tổ chức Mới"
+        >
+          <div className="modal-card">
             <div className="modal-header">
               <strong>Đăng ký Tổ chức Mới (Admin Authorization Required)</strong>
               <button type="button" className="btn btn-sm" onClick={() => setShowNew(false)}>✕</button>
@@ -569,7 +701,7 @@ export function OrganizationsPage({ toast }) {
               </div>
             </form>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );

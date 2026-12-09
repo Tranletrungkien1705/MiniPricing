@@ -21,7 +21,14 @@ public sealed class ExportService
         lock (_fontLock)
         {
             if (_fontResolved) return;
-            GlobalFontSettings.FontResolver = new SystemTrueTypeFontResolver();
+            try
+            {
+                GlobalFontSettings.FontResolver = new SystemTrueTypeFontResolver();
+            }
+            catch (InvalidOperationException)
+            {
+                // Font resolver already locked by host/VinaCore.Core
+            }
             _fontResolved = true;
         }
     }

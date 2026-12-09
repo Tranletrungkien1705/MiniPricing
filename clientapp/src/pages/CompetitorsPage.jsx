@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { apiFetch, fmtDate, fmtPct, fmtVnd } from '../api';
+import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd } from '../api';
+import { ModalBackdrop } from '../components/BackdropOverlay';
 import MasterTable from '../components/MasterTable';
+import { useVinaPageExport } from '../vinacore-ui';
 
 function alertBadge(st, circuitBreaker) {
   if (circuitBreaker || st === 'CompetitorDumping')
@@ -57,6 +59,34 @@ export default function CompetitorsPage({ toast }) {
   }
 
   useEffect(() => { load(); }, [search, alertFilter, channelFilter, page, pageSize]);
+
+  useVinaPageExport({
+    title: 'Đối chiếu Giá Đối thủ Thị trường',
+    onExportExcel: () => exportTableXlsx(
+      'Bảng Đối chiếu Giá Đối thủ Thị trường (PPI)',
+      'GiaDoiThu',
+      ['SKU', 'Đối thủ', 'Kênh', 'Giá hiệu lực ĐT', 'Giá của ta', 'Giá sàn', 'Chênh lệch %', 'PPI', 'Cảnh báo', 'Cập nhật'],
+      (data.items || []).map((r) => [
+        r.itemCode, r.competitorName, r.competitorChannel,
+        fmtVnd(r.effectiveCompetitorPriceVnd), fmtVnd(r.ourActivePriceVnd), fmtVnd(r.floorPriceVnd),
+        fmtPct(r.priceGapPct), String(r.ppiIndex ?? ''), r.circuitBreakerTriggered ? 'Cầu chì BẬT' : (r.alertStatus || ''), fmtDate(r.capturedAt)
+      ]),
+      'doi-chieu-gia-doi-thu',
+      `Hàng đợi cảnh báo: ${data.alertQueueCount} · Cầu chì: ${data.circuitBreakerCount} · PPI TB: ${data.avgPpi}`
+    ),
+    onExportPdf: () => exportTablePdf(
+      'ĐỐI CHIẾU GIÁ ĐỐI THỦ THỊ TRƯỜNG & CHỈ SỐ PPI',
+      `Cảnh báo Price-War: ${data.alertQueueCount} · Cầu chì chống phá giá: ${data.circuitBreakerCount} · PPI TB: ${data.avgPpi}`,
+      ['SKU', 'Đối thủ', 'Kênh', 'Giá ĐT', 'Giá ta', 'Giá sàn', 'Chênh lệch', 'PPI', 'Cảnh báo'],
+      (data.items || []).map((r) => [
+        r.itemCode, r.competitorName, r.competitorChannel,
+        fmtVnd(r.effectiveCompetitorPriceVnd), fmtVnd(r.ourActivePriceVnd), fmtVnd(r.floorPriceVnd),
+        fmtPct(r.priceGapPct), String(r.ppiIndex ?? ''), r.circuitBreakerTriggered ? 'Cầu chì BẬT' : (r.alertStatus || '')
+      ]),
+      true,
+      'doi-chieu-gia-doi-thu'
+    )
+  }, [data]);
 
   async function saveCompetitor(e) {
     e.preventDefault();
@@ -228,8 +258,12 @@ export default function CompetitorsPage({ toast }) {
       />
 
       {modalOpen && (
-        <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <ModalBackdrop
+          className="modal-backdrop"
+          onClose={() => setModalOpen(false)}
+          label={form.id > 0 ? 'Sửa Giá Đối thủ' : 'Ghi nhận Giá Đối thủ Mới'}
+        >
+          <div className="modal-card">
             <div className="modal-header">
               <strong>{form.id > 0 ? 'Sửa Giá Đối thủ' : 'Ghi nhận Giá Đối thủ Mới'}</strong>
               <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)}>✕</button>
@@ -276,7 +310,7 @@ export default function CompetitorsPage({ toast }) {
               </div>
             </form>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );

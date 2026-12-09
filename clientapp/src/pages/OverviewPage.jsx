@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { apiFetch, fmtDate, fmtPct, fmtVnd } from '../api';
-import { VinaWorkflowMap } from '../vinacore-ui';
+import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd } from '../api';
+import { useVinaPageExport, VinaWorkflowMap } from '../vinacore-ui';
 
 export function statusBadgeClass(st) {
   switch (st) {
@@ -27,6 +27,32 @@ export default function OverviewPage({ session, toast, refreshTick = 0 }) {
     if (!session?.authenticated) return;
     apiFetch('/api/spa/dashboard').then(setDash).catch((e) => toast(e.message, 'error'));
   }, [session?.authenticated, refreshTick]);
+
+  useVinaPageExport({
+    title: 'Tổng quan Chính sách Giá & Biên Lợi nhuận',
+    onExportExcel: () => {
+      const tiers = dash?.tierBreakdown || [];
+      return exportTableXlsx(
+        'Tổng quan Chính sách Giá & Phân bổ Theo Hạng',
+        'TongQuanGia',
+        ['Hạng / Kênh', 'Số SKU', 'Biên ròng TB (%)'],
+        tiers.map((t) => [t.tier, String(t.count), String(t.avgNetMarginPct ?? 0)]),
+        'tong-quan-chinh-sach-gia',
+        dash ? `Bảng giá hiệu lực: ${dash.activeLists}/${dash.totalLists} · Biên TB: ${dash.avgNetMarginPct}% · Vi phạm sàn: ${dash.floorBreachCount}` : ''
+      );
+    },
+    onExportPdf: () => {
+      const tiers = dash?.tierBreakdown || [];
+      return exportTablePdf(
+        'TỔNG QUAN ĐIỀU HÀNH CHÍNH SÁCH GIÁ & BIÊN LỢI NHUẬN',
+        dash ? `Bảng giá Active: ${dash.activeLists}/${dash.totalLists} · Biên ròng TB: ${dash.avgNetMarginPct}% · Vi phạm sàn: ${dash.floorBreachCount} · Cảnh báo ĐT: ${dash.openPriceWarAlerts}` : 'Phân bổ chính sách giá theo hạng và kênh',
+        ['Hạng / Kênh (Tier)', 'Số lượng SKU', 'Biên lợi nhuận ròng TB (%)'],
+        tiers.map((t) => [t.tier, String(t.count), `${t.avgNetMarginPct ?? '—'}%`]),
+        false,
+        'tong-quan-chinh-sach-gia'
+      );
+    }
+  }, [dash]);
 
   const workflowSteps = useMemo(() => {
     const pendingApprove = (dash?.pendingApprovalLists || 0) + (dash?.pendingOverridesCount || 0);

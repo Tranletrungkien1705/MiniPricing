@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { apiFetch, downloadBinary, fmtPct, fmtVnd } from '../api';
+import { apiFetch, downloadBinary, exportTablePdf, exportTableXlsx, fmtPct, fmtVnd } from '../api';
+import { useVinaPageExport } from '../vinacore-ui';
 
 export default function SimulatorPage({ toast }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -194,6 +195,59 @@ export default function SimulatorPage({ toast }) {
 
   const verdict = result?.guardrail?.verdict;
   const verdictClass = verdict === 'PASS' ? 'alert-ok' : verdict === 'WARNING' ? 'alert-warn' : 'alert-danger';
+
+  useVinaPageExport({
+    title: tab === 'waterfall' ? `Mô phỏng Price Waterfall (${form.itemCode})` : 'Đường cong Co giãn Cầu & Kịch bản Giá',
+    onExportExcel: () => {
+      if (tab === 'elasticity') {
+        return downloadBinary('/api/v2/simulator/scenarios/export.xlsx', 'kich-ban-co-gian-cau.xlsx');
+      }
+      const wfRows = result
+        ? [
+            ['Giá niêm yết (VAT)', String(result.baseListPriceVnd ?? 0)],
+            ['Giá khách trả sau KM', String(result.finalCustomerPriceVnd ?? 0)],
+            ['Doanh thu thuần trước VAT', String(result.netRevenueExVatVnd ?? 0)],
+            ['Tổng phí kênh & RTO', String(result.totalChannelAndRtoCostVnd ?? 0)],
+            ['Giá vốn Landed', String(result.landedCostVnd ?? 0)],
+            ['Lợi nhuận ròng / đơn vị', String(result.netProfitVnd ?? 0)],
+            ['Biên lợi nhuận ròng (%)', String(result.netMarginPct ?? 0)],
+            ['Đánh giá Guardrail', String(result.guardrail?.verdict ?? '—')]
+          ]
+        : [];
+      return exportTableXlsx(
+        `Mô phỏng Price Waterfall — ${form.itemCode} (${form.channelCode})`,
+        'PriceWaterfall',
+        ['Thành phần Waterfall', 'Giá trị'],
+        wfRows,
+        `mo-phong-waterfall-${form.itemCode.toLowerCase()}`
+      );
+    },
+    onExportPdf: () => {
+      if (tab === 'elasticity') {
+        return downloadBinary('/api/v2/simulator/scenarios/export.pdf', 'kich-ban-co-gian-cau.pdf');
+      }
+      const wfRows = result
+        ? [
+            ['Giá niêm yết (VAT)', fmtVnd(result.baseListPriceVnd)],
+            ['Giá khách trả sau KM', fmtVnd(result.finalCustomerPriceVnd)],
+            ['Doanh thu thuần trước VAT', fmtVnd(result.netRevenueExVatVnd)],
+            ['Tổng phí kênh & RTO', fmtVnd(result.totalChannelAndRtoCostVnd)],
+            ['Giá vốn Landed', fmtVnd(result.landedCostVnd)],
+            ['Lợi nhuận ròng / đơn vị', fmtVnd(result.netProfitVnd)],
+            ['Biên lợi nhuận ròng', fmtPct(result.netMarginPct)],
+            ['Đánh giá Guardrail', String(result.guardrail?.verdict ?? '—')]
+          ]
+        : [];
+      return exportTablePdf(
+        `MÔ PHỎNG THÁC GIÁ WATERFALL — ${form.itemCode}`,
+        `Kênh: ${form.channelCode} · Hạng: ${form.customerTierCode} · SL: ${form.qty}`,
+        ['Chỉ tiêu cấu thành giá', 'Giá trị'],
+        wfRows,
+        false,
+        `mo-phong-waterfall-${form.itemCode.toLowerCase()}`
+      );
+    }
+  }, [tab, form, result]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -477,12 +531,6 @@ export default function SimulatorPage({ toast }) {
                   value={scSearch}
                   onChange={(e) => { setScSearch(e.target.value); loadScenarios(1, scenarios.pageSize, e.target.value); }}
                 />
-                <button type="button" className="btn btn-sm btn-excel" onClick={() => downloadBinary('/api/v2/simulator/scenarios/export.xlsx', 'minipricing-scenarios.xlsx')}>
-                  Xuất Excel (.xlsx)
-                </button>
-                <button type="button" className="btn btn-sm btn-pdf" onClick={() => downloadBinary('/api/v2/simulator/scenarios/export.pdf', 'minipricing-scenarios.pdf')}>
-                  In / Tải PDF
-                </button>
               </div>
             </div>
             <div className="table-wrap">

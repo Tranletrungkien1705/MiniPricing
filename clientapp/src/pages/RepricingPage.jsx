@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { apiFetch, downloadBinary, fmtDate, fmtPct, fmtVnd } from '../api';
+import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd } from '../api';
+import { ModalBackdrop } from '../components/BackdropOverlay';
+import { useVinaPageExport } from '../vinacore-ui';
 
 export default function RepricingPage({ toast }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -53,6 +55,44 @@ export default function RepricingPage({ toast }) {
     loadRules(1, 15, '');
     loadOutbox(1, 15);
   }, []);
+
+  useVinaPageExport({
+    title: tab === 'rules' ? 'Quy tắc Tái định giá Tự động (Repricing Rules)' : 'Hàng đợi Outbox Đồng bộ Giá',
+    onExportExcel: () =>
+      tab === 'rules'
+        ? exportTableXlsx(
+            'Danh sách Quy tắc Tái định giá Tự động',
+            'RepricingRules',
+            ['Mã Rule', 'Tên quy tắc', 'Kênh', 'Công thức', 'Làm tròn', 'Trần/ngày %', 'Khóa Floor', 'Đã chạy'],
+            (rules.items || []).map((r) => [r.ruleCode, r.ruleName, r.targetChannelCode, `${r.formulaType} (${r.formulaParamPct}%)`, r.roundingRuleCode, String(r.maxDailyChangePct), r.minFloorRespect ? 'Khóa cứng' : 'Tắt', String(r.hitCount)]),
+            'quy-tac-repricing'
+          )
+        : exportTableXlsx(
+            'Hàng đợi Outbox Đồng bộ Giá Đa kênh',
+            'PriceOutbox',
+            ['Mã Outbox', 'Sự kiện', 'Bảng giá', 'Hệ thống Đích', 'Trạng thái', 'Retry', 'Ngày gửi'],
+            (outbox.items || []).map((o) => [o.outboxCode, o.eventType, o.priceListCode, o.targetApp, o.status, String(o.retryCount), fmtDate(o.dispatchedAt || o.createdAt)]),
+            'hang-doi-outbox-gia'
+          ),
+    onExportPdf: () =>
+      tab === 'rules'
+        ? exportTablePdf(
+            'QUY TẮC TÁI ĐỊNH GIÁ TỰ ĐỘNG (REPRICING)',
+            `Tổng ${(rules.items || []).length} quy tắc bám giá & cầu chì`,
+            ['Mã Rule', 'Tên quy tắc', 'Kênh', 'Công thức', 'Làm tròn', 'Trần/ngày', 'Floor'],
+            (rules.items || []).map((r) => [r.ruleCode, r.ruleName, r.targetChannelCode, r.formulaType, r.roundingRuleCode, fmtPct(r.maxDailyChangePct), r.minFloorRespect ? 'Khóa' : 'Tắt']),
+            true,
+            'quy-tac-repricing'
+          )
+        : exportTablePdf(
+            'HÀNG ĐỢI OUTBOX ĐỒNG BỘ GIÁ',
+            `Tổng ${(outbox.items || []).length} sự kiện đồng bộ`,
+            ['Mã Outbox', 'Sự kiện', 'Bảng giá', 'Đích', 'Trạng thái', 'Retry', 'Ngày gửi'],
+            (outbox.items || []).map((o) => [o.outboxCode, o.eventType, o.priceListCode, o.targetApp, o.status, String(o.retryCount), fmtDate(o.dispatchedAt || o.createdAt)]),
+            true,
+            'hang-doi-outbox-gia'
+          )
+  }, [tab, rules.items, outbox.items]);
 
   async function saveRule(e) {
     e.preventDefault();
@@ -135,12 +175,6 @@ export default function RepricingPage({ toast }) {
                 </div>
               </div>
               <div className="toolbar-group">
-                <button type="button" className="btn btn-sm btn-excel" onClick={() => downloadBinary('/api/v2/repricing/export.xlsx', 'minipricing-repricing.xlsx')}>
-                  Xuất Excel (.xlsx)
-                </button>
-                <button type="button" className="btn btn-sm btn-pdf" onClick={() => downloadBinary('/api/v2/repricing/export.pdf', 'minipricing-repricing.pdf')}>
-                  In / Tải PDF
-                </button>
                 <button type="button" className="btn btn-sm btn-warn" disabled={running} onClick={() => runRepricing(true)}>
                   {running ? 'Đang chạy Repricing...' : 'Chạy Repricing & Đẩy Draft'}
                 </button>
@@ -279,10 +313,6 @@ export default function RepricingPage({ toast }) {
             <div>
               <div style={{ fontSize: 15, fontWeight: 700 }}>Hàng đợi Outbox Đồng bộ Giá sang MiniSales / DropshipOpsVN / MiniShowroom</div>
             </div>
-            <div className="toolbar-group">
-              <button type="button" className="btn btn-sm btn-excel" onClick={() => downloadBinary('/api/v2/repricing/export.xlsx', 'minipricing-repricing.xlsx')}>Xuất Excel (.xlsx)</button>
-              <button type="button" className="btn btn-sm btn-pdf" onClick={() => downloadBinary('/api/v2/repricing/export.pdf', 'minipricing-repricing.pdf')}>In / Tải PDF</button>
-            </div>
           </div>
 
           <div className="table-wrap">
@@ -336,7 +366,7 @@ export default function RepricingPage({ toast }) {
       )}
 
       {modalOpen && (
-        <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
+        <ModalBackdrop onClose={() => setModalOpen(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <strong>Cấu hình Quy tắc Repricing Tự động</strong>
@@ -400,7 +430,7 @@ export default function RepricingPage({ toast }) {
               </div>
             </form>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );

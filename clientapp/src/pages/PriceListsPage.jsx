@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { apiFetch, fmtDate, fmtDateInput, fmtPct, fmtVnd } from '../api';
+import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtDateInput, fmtPct, fmtVnd } from '../api';
+import { ModalBackdrop } from '../components/BackdropOverlay';
 import MasterTable from '../components/MasterTable';
+import { useVinaPageExport } from '../vinacore-ui';
 import { statusBadgeClass } from './OverviewPage';
 
 const STATE_STEPS = ['Draft', 'MarginSimulated', 'PendingApproval', 'Active', 'Scheduled', 'Expired'];
@@ -106,6 +108,48 @@ export default function PriceListsPage({ toast }) {
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
+
+  useVinaPageExport({
+    title: detail ? `Chi tiết Bảng giá ${detail.list}` : 'Danh sách Bảng giá Đa tầng',
+    onExportExcel: () => {
+      if (detail?.items?.length) {
+        return exportTableXlsx(
+          `Chi tiết Bảng giá ${detail.list} (${detail.status})`,
+          detail.list,
+          ['SKU', 'Tên hàng hóa', 'Hạng / Kênh', 'MOQ', 'Đơn giá', 'Giá vốn', 'Giá sàn', 'Biên ròng %', 'Guardrail'],
+          detail.items.map((it) => [it.itemCode, it.skuName, it.tier, String(it.minQty), String(it.price), String(it.landedCostSnapshot), String(it.floorPriceVnd), String(it.netMarginPct), it.guardrailStatus]),
+          `bang-gia-${detail.list}`
+        );
+      }
+      return exportTableXlsx(
+        'Danh sách Bảng giá Đa tầng',
+        'BangGia',
+        ['Mã bảng giá', 'Tên chính sách', 'Loại', 'Kênh', 'Số SKU', 'Biên TB %', 'Vi phạm sàn', 'Trạng thái', 'Hiệu lực từ'],
+        filtered.map((l) => [l.code, l.name, l.listType, l.channelCode || 'Omni', String(l.items), String(l.avgNetMarginPct ?? 0), String(l.floorBreaches || 0), l.status, fmtDate(l.effectiveFrom)]),
+        'danh-sach-bang-gia'
+      );
+    },
+    onExportPdf: () => {
+      if (detail?.items?.length) {
+        return exportTablePdf(
+          `CHI TIẾT BẢNG GIÁ ${detail.list}`,
+          `Trạng thái: ${detail.status} · Tổng ${detail.items.length} dòng SKU`,
+          ['SKU', 'Tên hàng hóa', 'Hạng', 'MOQ', 'Đơn giá', 'Giá sàn', 'Biên %', 'Guardrail'],
+          detail.items.map((it) => [it.itemCode, it.skuName, it.tier, String(it.minQty), fmtVnd(it.price), fmtVnd(it.floorPriceVnd), fmtPct(it.netMarginPct), it.guardrailStatus]),
+          true,
+          `bang-gia-${detail.list}`
+        );
+      }
+      return exportTablePdf(
+        'DANH SÁCH BẢNG GIÁ ĐA TẦNG',
+        `Tổng ${filtered.length} bảng giá theo bộ lọc hiện tại`,
+        ['Mã bảng', 'Tên chính sách', 'Kênh', 'SKU', 'Biên TB', 'Vi phạm', 'Trạng thái'],
+        filtered.map((l) => [l.code, l.name, l.channelCode || 'Omni', String(l.items), fmtPct(l.avgNetMarginPct), String(l.floorBreaches || 0), l.status]),
+        true,
+        'danh-sach-bang-gia'
+      );
+    }
+  }, [filtered, detail]);
 
   async function handleCreateList(e) {
     e.preventDefault();
@@ -472,7 +516,7 @@ export default function PriceListsPage({ toast }) {
       )}
 
       {showNewModal && (
-        <div className="modal-backdrop" onClick={() => setShowNewModal(false)}>
+        <ModalBackdrop onClose={() => setShowNewModal(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <strong>Tạo Bảng giá Nháp Mới</strong>
@@ -526,7 +570,7 @@ export default function PriceListsPage({ toast }) {
               </div>
             </form>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );

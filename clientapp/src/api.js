@@ -1,3 +1,19 @@
+let onUnauthorizedHandler = null;
+export function setUnauthorizedHandler(fn) {
+  onUnauthorizedHandler = fn;
+}
+
+export function slugifyFileName(title, fallback = 'minipricing-du-lieu') {
+  const slug = String(title || '')
+    .toLowerCase()
+    .replace(/đ/g, 'd')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+  return slug || fallback;
+}
+
 export async function apiFetch(url, options = {}) {
   const res = await fetch(url, {
     credentials: 'include',
@@ -7,6 +23,12 @@ export async function apiFetch(url, options = {}) {
       ...(options.headers || {})
     }
   });
+  if (res.status === 401 && !url.startsWith('/api/auth/')) {
+    onUnauthorizedHandler?.();
+    const err = new Error('AUTH_REQUIRED');
+    err.status = 401;
+    throw err;
+  }
   const text = await res.text();
   let data = null;
   try {
@@ -24,10 +46,21 @@ export async function apiFetch(url, options = {}) {
   return data;
 }
 
-export async function downloadBinary(url, fallbackFilename) {
-  const res = await fetch(url, { credentials: 'include' });
+export async function downloadBinary(url, fallbackFilename, options = {}) {
+  const res = await fetch(url, { credentials: 'include', ...options });
+  if (res.status === 401) {
+    onUnauthorizedHandler?.();
+    const err = new Error('AUTH_REQUIRED');
+    err.status = 401;
+    throw err;
+  }
   if (!res.ok) {
-    throw new Error(`Xuất tệp thất bại (HTTP ${res.status})`);
+    let msg = `Xuất tệp thất bại (HTTP ${res.status})`;
+    try {
+      const j = await res.json();
+      if (j?.error) msg = j.error;
+    } catch {}
+    throw new Error(msg);
   }
   const blob = await res.blob();
   const cd = res.headers.get('content-disposition') || '';
@@ -41,6 +74,24 @@ export async function downloadBinary(url, fallbackFilename) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(href), 2000);
+}
+
+export async function exportTableXlsx(title, sheetName, columns, rows, fileName = null, subtitle = '') {
+  const safeBase = slugifyFileName(fileName || title || sheetName, 'minipricing-du-lieu');
+  return downloadBinary('/api/v1/export/table.xlsx', `${safeBase}.xlsx`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title, subtitle, sheetName, columns, rows, fileName: `${safeBase}.xlsx` })
+  });
+}
+
+export async function exportTablePdf(title, subtitle, columns, rows, landscape = null, fileName = null) {
+  const safeBase = slugifyFileName(fileName || title, 'minipricing-bao-cao');
+  return downloadBinary('/api/v1/export/table.pdf', `${safeBase}.pdf`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title, subtitle, columns, rows, landscape, fileName: `${safeBase}.pdf` })
+  });
 }
 
 export function fmtVnd(v) {

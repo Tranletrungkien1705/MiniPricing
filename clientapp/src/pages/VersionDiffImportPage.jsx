@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { apiFetch, downloadBinary, fmtPct, fmtVnd } from '../api';
+import { apiFetch, downloadBinary, exportTablePdf, exportTableXlsx, fmtPct, fmtVnd } from '../api';
+import { useVinaPageExport } from '../vinacore-ui';
 
 export default function VersionDiffImportPage({ toast }) {
   const [tab, setTab] = useState('diff');
@@ -76,6 +77,24 @@ export default function VersionDiffImportPage({ toast }) {
   const safePage = Math.min(page, totalPages);
   const sliced = diffRows.slice((safePage - 1) * pageSize, safePage * pageSize);
 
+  useVinaPageExport({
+    title: tab === 'diff' ? `So sánh Phiên bản Bảng giá (${baseCode} → ${targetCode})` : 'Dữ liệu Import Bảng giá CSV',
+    onExportExcel: () => {
+      if (tab === 'diff' && baseCode && targetCode) {
+        return downloadBinary(`/api/v2/pricelists/diff/export.xlsx?baseCode=${encodeURIComponent(baseCode)}&targetCode=${encodeURIComponent(targetCode)}`, `so-sanh-bang-gia-${baseCode}-vs-${targetCode}.xlsx`);
+      }
+      const lines = csvText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(1).map((l) => l.split(',').map((c) => c.trim()));
+      return exportTableXlsx('Dữ liệu Chuẩn bị Import Bảng giá', 'ImportGia', ['ItemCode', 'Tier', 'Price', 'UomCode', 'MinQty'], lines, 'du-lieu-import-bang-gia');
+    },
+    onExportPdf: () => {
+      if (tab === 'diff' && baseCode && targetCode) {
+        return downloadBinary(`/api/v2/pricelists/diff/export.pdf?baseCode=${encodeURIComponent(baseCode)}&targetCode=${encodeURIComponent(targetCode)}`, `so-sanh-bang-gia-${baseCode}-vs-${targetCode}.pdf`);
+      }
+      const lines = csvText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(1).map((l) => l.split(',').map((c) => c.trim()));
+      return exportTablePdf('DỮ LIỆU IMPORT BẢNG GIÁ DỰ THẢO', `Bảng giá đích: ${importTargetCode || '—'}`, ['SKU', 'Tier', 'Giá', 'ĐVT', 'MOQ'], lines, false, 'du-lieu-import-bang-gia');
+    }
+  }, [tab, baseCode, targetCode, csvText, importTargetCode]);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="tabs-row">
@@ -95,24 +114,6 @@ export default function VersionDiffImportPage({ toast }) {
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>
                 Phát hiện biến động đột biến &gt;= 25% (Anti-Fat-Finger), thêm mới/gỡ bỏ SKU và trạng thái Margin Guardrail.
               </div>
-            </div>
-            <div className="toolbar-group">
-              <button
-                type="button"
-                className="btn btn-sm btn-excel"
-                disabled={!baseCode || !targetCode}
-                onClick={() => downloadBinary(`/api/v2/pricelists/diff/export.xlsx?baseCode=${encodeURIComponent(baseCode)}&targetCode=${encodeURIComponent(targetCode)}`, `diff-${baseCode}-vs-${targetCode}.xlsx`)}
-              >
-                Xuất Excel (.xlsx)
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-pdf"
-                disabled={!baseCode || !targetCode}
-                onClick={() => downloadBinary(`/api/v2/pricelists/diff/export.pdf?baseCode=${encodeURIComponent(baseCode)}&targetCode=${encodeURIComponent(targetCode)}`, `diff-${baseCode}-vs-${targetCode}.pdf`)}
-              >
-                In / Tải PDF
-              </button>
             </div>
           </div>
 

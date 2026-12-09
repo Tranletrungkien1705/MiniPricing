@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { apiFetch, downloadBinary, fmtDate, fmtPct, fmtVnd } from '../api';
+import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd } from '../api';
+import { ModalBackdrop } from '../components/BackdropOverlay';
+import { useVinaPageExport } from '../vinacore-ui';
 import { statusBadgeClass } from './OverviewPage';
 
 export default function ApprovalsPage({ toast }) {
@@ -67,6 +69,64 @@ export default function ApprovalsPage({ toast }) {
   }
 
   useEffect(() => { load(1, 15); }, []);
+
+  useVinaPageExport({
+    title: tab === 'matrix' ? 'Ma trận Phân cấp Phê duyệt & SLA' : 'Phê duyệt Bảng giá & Deal Desk',
+    onExportExcel: () => {
+      if (tab === 'matrix') {
+        return exportTableXlsx(
+          'Ma trận Phê duyệt Deal Desk & Quy tắc SLA Leo thang',
+          'MaTranPheDuyet',
+          ['Mã Ma trận', 'Kênh', 'Biên Từ (%)', 'Biên Đến (%)', 'CK Tối đa (%)', 'Cấp duyệt bắt buộc', 'SLA (Giờ)', 'Leo thang tự động'],
+          matrix.map((m) => [
+            m.matrixCode, m.scopeChannel, fmtPct(m.minMarginPct), fmtPct(m.maxMarginPct),
+            fmtPct(m.maxDiscountPct), m.requiredLevel, `${m.slaHours}h`, m.autoEscalateToLevel || ''
+          ]),
+          'ma-tran-phan-cap-phe-duyet-sla',
+          `Tổng ${matrix.length} quy tắc phân cấp SLA`
+        );
+      }
+      return exportTableXlsx(
+        'Hàng đợi Phê duyệt Bảng giá & Deal Desk Ngoại lệ Giá',
+        'DealDeskPheDuyet',
+        ['Mã Deal', 'Khách hàng', 'Kênh / Hạng', 'SKU', 'SL', 'Giá chuẩn', 'Giá xin duyệt', 'Biên dự kiến', 'Hạn SLA', 'Trạng thái', 'Override Token'],
+        overrides.map((o) => [
+          o.overrideCode, o.customerName, `${o.channelCode} / ${o.customerTierCode}`, o.itemCode,
+          String(o.qty), fmtVnd(o.standardPriceVnd), fmtVnd(o.requestedPriceVnd), fmtPct(o.projectedNetMarginPct),
+          fmtDate(o.slaDeadlineAt), o.status, o.overrideToken || ''
+        ]),
+        'phe-duyet-deal-desk-va-bang-gia',
+        `Bảng giá chờ duyệt: ${lists.length} · Hồ sơ Deal Desk: ${ovTotal}`
+      );
+    },
+    onExportPdf: () => {
+      if (tab === 'matrix') {
+        return exportTablePdf(
+          'MA TRẬN PHÂN CẤP PHÊ DUYỆT & SLA LEO THANG',
+          `Tổng ${matrix.length} quy tắc định tuyến Deal Desk theo Biên lợi nhuận và Kênh bán`,
+          ['Mã', 'Kênh', 'Biên Từ', 'Biên Đến', 'CK Max', 'Cấp duyệt', 'SLA', 'Leo thang'],
+          matrix.map((m) => [
+            m.matrixCode, m.scopeChannel, fmtPct(m.minMarginPct), fmtPct(m.maxMarginPct),
+            fmtPct(m.maxDiscountPct), m.requiredLevel, `${m.slaHours}h`, m.autoEscalateToLevel || ''
+          ]),
+          true,
+          'ma-tran-phan-cap-phe-duyet-sla'
+        );
+      }
+      return exportTablePdf(
+        'HÀNG ĐỢI PHÊ DUYỆT BẢNG GIÁ & DEAL DESK SLA',
+        `Bảng giá chờ duyệt: ${lists.length} · Đề nghị Deal Desk: ${ovTotal}`,
+        ['Mã Deal', 'Khách hàng', 'SKU × SL', 'Giá chuẩn', 'Giá xin duyệt', 'Biên', 'Hạn SLA', 'Trạng thái'],
+        overrides.map((o) => [
+          o.overrideCode, `${o.customerName} (${o.channelCode})`, `${o.itemCode} × ${o.qty}`,
+          fmtVnd(o.standardPriceVnd), fmtVnd(o.requestedPriceVnd), fmtPct(o.projectedNetMarginPct),
+          fmtDate(o.slaDeadlineAt), o.status
+        ]),
+        true,
+        'phe-duyet-deal-desk-va-bang-gia'
+      );
+    }
+  }, [tab, lists, overrides, ovTotal, matrix]);
 
   async function handleListDecision(code, approve) {
     try {
@@ -171,10 +231,10 @@ export default function ApprovalsPage({ toast }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="tabs-row">
-        <button type="button" className={`tab-btn${tab === 'queue' ? ' active' : ''}`} onClick={() => setTab('queue')}>
+        <button type="button" className={`tab-btn${tab === 'queue' ? ' active' : ''}`} onClick={() => { setTab('queue'); setSearchParams({ tab: 'queue' }); }}>
           Hàng đợi Phê duyệt &amp; Deal Desk ({ovTotal})
         </button>
-        <button type="button" className={`tab-btn${tab === 'matrix' ? ' active' : ''}`} onClick={() => setTab('matrix')}>
+        <button type="button" className={`tab-btn${tab === 'matrix' ? ' active' : ''}`} onClick={() => { setTab('matrix'); setSearchParams({ tab: 'matrix' }); }}>
           Ma trận Phân cấp &amp; SLA Leo thang ({matrix.length})
         </button>
       </div>
@@ -242,8 +302,6 @@ export default function ApprovalsPage({ toast }) {
                 </div>
               </div>
               <div className="toolbar-group">
-                <button type="button" className="btn btn-sm btn-excel" onClick={() => downloadBinary('/api/v2/overrides/export.xlsx', 'minipricing-dealdesk.xlsx')}>Xuất Excel (.xlsx)</button>
-                <button type="button" className="btn btn-sm btn-pdf" onClick={() => downloadBinary('/api/v2/overrides/export.pdf', 'minipricing-dealdesk.pdf')}>In / Tải PDF</button>
                 <button type="button" className="btn btn-sm btn-warn" onClick={runSlaEscalation}>Quét Leo thang SLA</button>
                 <button type="button" className="btn btn-sm btn-primary" onClick={() => setShowNewOverride(true)}>+ Gửi Deal Desk</button>
               </div>
@@ -323,8 +381,6 @@ export default function ApprovalsPage({ toast }) {
               </div>
             </div>
             <div className="toolbar-group">
-              <button type="button" className="btn btn-sm btn-excel" onClick={() => downloadBinary('/api/v2/overrides/export.xlsx', 'minipricing-dealdesk.xlsx')}>Xuất Excel (.xlsx)</button>
-              <button type="button" className="btn btn-sm btn-pdf" onClick={() => downloadBinary('/api/v2/overrides/export.pdf', 'minipricing-dealdesk.pdf')}>In / Tải PDF</button>
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
@@ -379,8 +435,12 @@ export default function ApprovalsPage({ toast }) {
       )}
 
       {showNewOverride && (
-        <div className="modal-backdrop" onClick={() => setShowNewOverride(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <ModalBackdrop
+          className="modal-backdrop"
+          onClose={() => setShowNewOverride(false)}
+          label="Tạo Đề nghị Ngoại lệ Giá (Deal Desk)"
+        >
+          <div className="modal-card">
             <div className="modal-header">
               <strong>Tạo Đề nghị Ngoại lệ Giá (Deal Desk)</strong>
               <button type="button" className="btn btn-sm" onClick={() => setShowNewOverride(false)}>✕</button>
@@ -418,12 +478,16 @@ export default function ApprovalsPage({ toast }) {
               </div>
             </form>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {showMatrixModal && (
-        <div className="modal-backdrop" onClick={() => setShowMatrixModal(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <ModalBackdrop
+          className="modal-backdrop"
+          onClose={() => setShowMatrixModal(false)}
+          label="Cấu hình Ma trận Phê duyệt & SLA"
+        >
+          <div className="modal-card">
             <div className="modal-header">
               <strong>Cấu hình Ma trận Phê duyệt &amp; SLA</strong>
               <button type="button" className="btn btn-sm" onClick={() => setShowMatrixModal(false)}>✕</button>
@@ -464,7 +528,7 @@ export default function ApprovalsPage({ toast }) {
               </div>
             </form>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );

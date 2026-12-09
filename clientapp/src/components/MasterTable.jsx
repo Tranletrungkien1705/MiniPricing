@@ -1,5 +1,4 @@
 import React from 'react';
-import { downloadBinary } from '../api';
 
 export default function MasterTable({
   title,
@@ -23,23 +22,8 @@ export default function MasterTable({
   emptyText = 'Chưa có dữ liệu phù hợp.',
   onEdit,
   onDelete,
-  extraActions,
-  toast
+  extraActions
 }) {
-  async function exportNow(type) {
-    try {
-      if (type === 'xlsx') {
-        await downloadBinary('/api/v1/export/pricing.xlsx', 'minipricing-master-2026.xlsx');
-        toast?.('Đã xuất Excel (.xlsx).', 'ok');
-      } else {
-        await downloadBinary('/api/v1/export/pricing.pdf', 'minipricing-master-2026.pdf');
-        toast?.('Đã xuất PDF (.pdf).', 'ok');
-      }
-    } catch (e) {
-      toast?.(e.message, 'error');
-    }
-  }
-
   return (
     <div className="card">
       <div className="toolbar">
@@ -48,12 +32,6 @@ export default function MasterTable({
           {subtitle && <div style={{ fontSize: 12, color: 'var(--muted)' }}>{subtitle}</div>}
         </div>
         <div className="toolbar-group">
-          <button type="button" className="btn btn-sm btn-excel" onClick={() => exportNow('xlsx')}>
-            Xuất Excel (.xlsx)
-          </button>
-          <button type="button" className="btn btn-sm btn-pdf" onClick={() => exportNow('pdf')}>
-            In / Tải PDF
-          </button>
           {onAdd && (
             <button type="button" className="btn btn-sm btn-primary" onClick={onAdd}>
               {addLabel}

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { downloadBinary } from '../api';
+import { useVinaPageExportContext } from '../vinacore-ui';
+import { ModalBackdrop } from './BackdropOverlay';
 
 const NAV_GROUPS = [
   {
@@ -58,11 +59,14 @@ const ROUTE_TITLES = {
   '/masters/organizations': 'Master Data: Tổ chức & Quản trị Multi-Tenant'
 };
 
-export default function Layout({ session, badges = {}, onLogout, onOpenLogin, onOpenPrivacy, toast, children }) {
+export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin, toast, children }) {
   const [menuQuery, setMenuQuery] = useState('');
   const [exporting, setExporting] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const location = useLocation();
+  const { exportConfig } = useVinaPageExportContext();
 
   const filteredGroups = useMemo(() => {
     const q = menuQuery.trim().toLowerCase();
@@ -77,25 +81,28 @@ export default function Layout({ session, badges = {}, onLogout, onOpenLogin, on
 
   async function handleExport(kind) {
     if (!session?.authenticated) {
-      toast('Vui lòng đăng nhập để xuất tệp dữ liệu.', 'error');
-      onOpenLogin();
+      toast('Vui lòng đăng nhập MiniSSO để xuất tệp dữ liệu.', 'error');
+      onStartSsoLogin?.();
+      return;
+    }
+    const handler = kind === 'xlsx' ? exportConfig?.onExportExcel : exportConfig?.onExportPdf;
+    if (!handler) {
+      toast(`Màn hình "${pageTitle}" đang nạp dữ liệu để xuất ${kind.toUpperCase()}.`, 'error');
       return;
     }
     setExporting(kind);
     try {
-      if (kind === 'xlsx') {
-        await downloadBinary('/api/v1/export/pricing.xlsx', 'minipricing-bieu-gia-2026.xlsx');
-        toast('Đã tải xuống file Excel (.xlsx) thành công.', 'ok');
-      } else {
-        await downloadBinary('/api/v1/export/pricing.pdf', 'minipricing-bang-gia-2026.pdf');
-        toast('Đã xuất file PDF tiếng Việt chuẩn thành công.', 'ok');
-      }
+      await handler();
+      toast(`Đã xuất ${kind === 'xlsx' ? 'Excel (.xlsx)' : 'PDF (.pdf)'}: ${exportConfig?.title || pageTitle}.`, 'ok');
     } catch (e) {
-      toast(e.message, 'error');
+      if (e?.message !== 'AUTH_REQUIRED') toast(e?.message || 'Xuất tệp thất bại.', 'error');
     } finally {
       setExporting('');
     }
   }
+
+  const ssoAuthority = session?.ssoAuthority || 'https://minisso.onrender.com';
+  const ssoPortalUrl = session?.ssoPortalUrl || `${ssoAuthority}/portal`;
 
   return (
     <div className="app-shell">
@@ -106,13 +113,33 @@ export default function Layout({ session, badges = {}, onLogout, onOpenLogin, on
           aria-hidden="true"
         />
       )}
-      <aside className={`sidebar${mobileNavOpen ? ' open' : ''}`}>
-        <div className="brand-box">
-          <div className="brand-title">
-            <span className="brand-mark">MP</span>
-            <span>MiniPricing</span>
+      <aside className={`sidebar${collapsed ? ' collapsed' : ''}${mobileNavOpen ? ' open' : ''}`}>
+        <div className="brand-box" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <div style={{ minWidth: 0 }}>
+            <div className="brand-title">
+              <span className="brand-mark">MP</span>
+              <span className="sidebar-brand-text">MiniPricing</span>
+            </div>
+            <div className="brand-sub">Dynamic Pricing &amp; Margin Guardrail</div>
           </div>
-          <div className="brand-sub">Dynamic Pricing &amp; Margin Guardrail</div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              className="sidebar-toggle-btn"
+              onClick={() => setCollapsed((c) => !c)}
+              title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+            >
+              ⇄
+            </button>
+            <button
+              type="button"
+              className="sidebar-close-btn"
+              aria-label="Đóng menu"
+              onClick={() => setMobileNavOpen(false)}
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
         <div className="nav-filter-wrap">
@@ -137,8 +164,9 @@ export default function Layout({ session, badges = {}, onLogout, onOpenLogin, on
                     end={item.end}
                     onClick={() => setMobileNavOpen(false)}
                     className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+                    title={item.label}
                   >
-                    <span>{item.label}</span>
+                    <span className="nav-label-text">{item.label}</span>
                     {badgeCount > 0 && <span className="nav-badge">{badgeCount}</span>}
                   </NavLink>
                 );
@@ -146,6 +174,12 @@ export default function Layout({ session, badges = {}, onLogout, onOpenLogin, on
             </div>
           ))}
         </nav>
+
+        <div style={{ padding: '10px 14px', borderTop: '1px solid #1e293b', fontSize: 11.5 }}>
+          <a href={ssoPortalUrl} target="_blank" rel="noreferrer" style={{ color: '#5eead4', textDecoration: 'none', fontWeight: 600 }}>
+            ← Cổng Ứng dụng VinaCore
+          </a>
+        </div>
       </aside>
 
       <div className="main-area">
@@ -168,41 +202,48 @@ export default function Layout({ session, badges = {}, onLogout, onOpenLogin, on
           </div>
 
           <div className="topbar-actions">
-            <button
-              type="button"
-              className="btn btn-excel"
-              disabled={exporting !== ''}
-              onClick={() => handleExport('xlsx')}
-              data-testid="global-export-xlsx"
-            >
-              {exporting === 'xlsx' ? 'Đang xuất Excel...' : 'Xuất Excel (.xlsx)'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-pdf"
-              disabled={exporting !== ''}
-              onClick={() => handleExport('pdf')}
-              data-testid="global-export-pdf"
-            >
-              {exporting === 'pdf' ? 'Đang tạo PDF...' : 'In / Tải PDF'}
-            </button>
-
-            <button type="button" className="btn btn-sm" onClick={onOpenPrivacy}>
-              NĐ 13/2023
-            </button>
+            {session?.authenticated && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-excel"
+                  disabled={exporting !== '' || !exportConfig?.onExportExcel}
+                  onClick={() => handleExport('xlsx')}
+                  data-testid="global-export-xlsx"
+                  title={`Xuất Excel (.xlsx) · ${exportConfig?.title || pageTitle}`}
+                >
+                  {exporting === 'xlsx' ? 'Đang xuất Excel...' : 'Xuất Excel (.xlsx)'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-pdf"
+                  disabled={exporting !== '' || !exportConfig?.onExportPdf}
+                  onClick={() => handleExport('pdf')}
+                  data-testid="global-export-pdf"
+                  title={`In / Tải PDF · ${exportConfig?.title || pageTitle}`}
+                >
+                  {exporting === 'pdf' ? 'Đang tạo PDF...' : 'In / Tải PDF'}
+                </button>
+              </>
+            )}
 
             {session?.authenticated ? (
               <div className="toolbar-group">
-                <span className="badge badge-teal" title={session.email || session.name}>
-                  {session.name || session.email || 'Đã đăng nhập'}
-                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setAccountOpen(true)}
+                  title="Thông tin tài khoản & Tổ chức MiniSSO"
+                >
+                  {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
+                </button>
                 <button type="button" className="btn btn-sm" onClick={onLogout}>
                   Đăng xuất
                 </button>
               </div>
             ) : (
-              <button type="button" className="btn btn-primary" onClick={onOpenLogin}>
-                Đăng nhập
+              <button type="button" className="btn btn-primary" onClick={onStartSsoLogin}>
+                Đăng nhập MiniSSO
               </button>
             )}
           </div>
@@ -210,6 +251,44 @@ export default function Layout({ session, badges = {}, onLogout, onOpenLogin, on
 
         <main className="page-body">{children}</main>
       </div>
+
+      {accountOpen && session?.authenticated && (
+        <ModalBackdrop onClose={() => setAccountOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <strong>Tài khoản &amp; Tổ chức (MiniSSO Tập trung)</strong>
+              <button type="button" className="btn btn-sm" onClick={() => setAccountOpen(false)}>✕</button>
+            </div>
+            <div style={{ display: 'grid', gap: 8, marginBottom: 14, fontSize: 13 }}>
+              <div><span style={{ color: 'var(--muted)' }}>Tổ chức (Tenant):</span> <strong>{session.tenant || 'VinaCore'}</strong></div>
+              <div><span style={{ color: 'var(--muted)' }}>Người dùng:</span> <strong>{session.name || '—'}</strong></div>
+              <div><span style={{ color: 'var(--muted)' }}>Email:</span> <span className="mono">{session.email || '—'}</span></div>
+              <div><span style={{ color: 'var(--muted)' }}>Vai trò:</span> <span className="mono">{(session.roles || []).join(', ') || 'User'}</span></div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <a
+                href={`${ssoAuthority}/privacy-consent`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                Quản trị tài khoản &amp; NĐ 13
+              </a>
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                onClick={() => {
+                  setAccountOpen(false);
+                  onLogout?.();
+                }}
+              >
+                Đăng xuất SSO
+              </button>
+            </div>
+          </div>
+        </ModalBackdrop>
+      )}
     </div>
   );
 }
