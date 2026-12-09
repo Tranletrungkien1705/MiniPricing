@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useVinaPageExportContext } from '../vinacore-ui';
 import { ModalBackdrop } from './BackdropOverlay';
@@ -41,6 +41,9 @@ const NAV_GROUPS = [
   }
 ];
 
+// Only tabular / report / voucher screens may show page-level export buttons.
+const EXPORT_ROUTES = new Set(['/pricelists', '/competitors', '/approvals', '/reports']);
+
 const ROUTE_TITLES = {
   '/': 'Tổng quan Điều hành Chính sách Giá',
   '/pricelists': 'Quản lý Bảng giá Đa tầng & Máy trạng thái Phê duyệt',
@@ -63,10 +66,23 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
   const [menuQuery, setMenuQuery] = useState('');
   const [exporting, setExporting] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const location = useLocation();
   const { exportConfig } = useVinaPageExportContext();
+  const activeGroupLabel = useMemo(() => {
+    const g = NAV_GROUPS.find((grp) => grp.items.some((i) => i.to === location.pathname));
+    return (g || NAV_GROUPS[0]).label;
+  }, [location.pathname]);
+  const [openGroups, setOpenGroups] = useState(() => [activeGroupLabel]);
+
+  useEffect(() => {
+    setOpenGroups((prev) => (prev.includes(activeGroupLabel) ? prev : [...prev, activeGroupLabel]));
+  }, [activeGroupLabel]);
+
+  function toggleGroup(label) {
+    setOpenGroups((prev) => (prev.includes(label) ? prev.filter((l) => l !== label) : [...prev, label]));
+  }
 
   const filteredGroups = useMemo(() => {
     const q = menuQuery.trim().toLowerCase();
@@ -78,6 +94,9 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
   }, [menuQuery]);
 
   const pageTitle = ROUTE_TITLES[location.pathname] || 'MiniPricing Enterprise';
+  const isExportScreen = EXPORT_ROUTES.has(location.pathname) || location.pathname.startsWith('/masters/');
+  const showExportExcel = isExportScreen && !!exportConfig?.onExportExcel;
+  const showExportPdf = isExportScreen && !!exportConfig?.onExportPdf;
 
   async function handleExport(kind) {
     if (!session?.authenticated) {
@@ -105,7 +124,7 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
   const ssoPortalUrl = session?.ssoPortalUrl || `${ssoAuthority}/portal`;
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
       {mobileNavOpen && (
         <div
           className="mobile-nav-backdrop"
@@ -113,7 +132,7 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
           aria-hidden="true"
         />
       )}
-      <aside className={`sidebar${collapsed ? ' collapsed' : ''}${mobileNavOpen ? ' open' : ''}`}>
+      <aside className={`sidebar${sidebarCollapsed ? ' collapsed' : ''}${mobileNavOpen ? ' open' : ''}`}>
         <div className="brand-box" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <div style={{ minWidth: 0 }}>
             <div className="brand-title">
@@ -123,14 +142,6 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
             <div className="brand-sub">Dynamic Pricing &amp; Margin Guardrail</div>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
-            <button
-              type="button"
-              className="sidebar-toggle-btn"
-              onClick={() => setCollapsed((c) => !c)}
-              title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
-            >
-              ⇄
-            </button>
             <button
               type="button"
               className="sidebar-close-btn"
@@ -152,10 +163,20 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
         </div>
 
         <nav className="nav-scroll">
-          {filteredGroups.map((g) => (
+          {filteredGroups.map((g) => {
+            const isOpen = menuQuery.trim() !== '' || openGroups.includes(g.label);
+            return (
             <div key={g.label}>
-              <div className="nav-group-label">{g.label}</div>
-              {g.items.map((item) => {
+              <button
+                type="button"
+                className="nav-group-btn"
+                aria-expanded={isOpen}
+                onClick={() => toggleGroup(g.label)}
+              >
+                <span className="nav-group-label-text">{g.label}</span>
+                <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+              </button>
+              {isOpen && g.items.map((item) => {
                 const badgeCount = item.badgeKey ? badges[item.badgeKey] || 0 : 0;
                 return (
                   <NavLink
@@ -172,7 +193,8 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
                 );
               })}
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         <div style={{ padding: '10px 14px', borderTop: '1px solid #1e293b', fontSize: 11.5 }}>
@@ -193,6 +215,15 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
             >
               ☰
             </button>
+            <button
+              type="button"
+              className="desktop-collapse-btn"
+              aria-label={sidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+              title={sidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+              onClick={() => setSidebarCollapsed((c) => !c)}
+            >
+              {sidebarCollapsed ? '☰' : '⇄'}
+            </button>
             <div style={{ minWidth: 0 }}>
               <div className="topbar-title">{pageTitle}</div>
               <div className="topbar-sub">
@@ -202,31 +233,6 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
           </div>
 
           <div className="topbar-actions">
-            {session?.authenticated && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-excel"
-                  disabled={exporting !== '' || !exportConfig?.onExportExcel}
-                  onClick={() => handleExport('xlsx')}
-                  data-testid="global-export-xlsx"
-                  title={`Xuất Excel (.xlsx) · ${exportConfig?.title || pageTitle}`}
-                >
-                  {exporting === 'xlsx' ? 'Đang xuất Excel...' : 'Xuất Excel (.xlsx)'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-pdf"
-                  disabled={exporting !== '' || !exportConfig?.onExportPdf}
-                  onClick={() => handleExport('pdf')}
-                  data-testid="global-export-pdf"
-                  title={`In / Tải PDF · ${exportConfig?.title || pageTitle}`}
-                >
-                  {exporting === 'pdf' ? 'Đang tạo PDF...' : 'In / Tải PDF'}
-                </button>
-              </>
-            )}
-
             {session?.authenticated ? (
               <div className="toolbar-group">
                 <button
@@ -249,7 +255,37 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
           </div>
         </header>
 
-        <main className="page-body">{children}</main>
+        <main className="page-body">
+          {(showExportExcel || showExportPdf) && (
+            <div className="page-subbar toolbar-group" style={{ justifyContent: 'flex-end', marginBottom: 12 }}>
+              {showExportExcel && (
+                <button
+                  type="button"
+                  className="btn btn-excel"
+                  disabled={exporting !== ''}
+                  onClick={() => handleExport('xlsx')}
+                  data-testid="page-export-xlsx"
+                  title={`Xuất Excel (.xlsx) · ${exportConfig?.title || pageTitle}`}
+                >
+                  {exporting === 'xlsx' ? 'Đang xuất Excel...' : 'Xuất Excel (.xlsx)'}
+                </button>
+              )}
+              {showExportPdf && (
+                <button
+                  type="button"
+                  className="btn btn-pdf"
+                  disabled={exporting !== ''}
+                  onClick={() => handleExport('pdf')}
+                  data-testid="page-export-pdf"
+                  title={`In / Tải PDF · ${exportConfig?.title || pageTitle}`}
+                >
+                  {exporting === 'pdf' ? 'Đang tạo PDF...' : 'In / Tải PDF'}
+                </button>
+              )}
+            </div>
+          )}
+          {children}
+        </main>
       </div>
 
       {accountOpen && session?.authenticated && (

@@ -53,14 +53,49 @@ html, body {
   border-right: 1px solid #1e293b;
   transition: width 0.18s ease;
 }
-.sidebar.collapsed { width: 64px; }
-.sidebar.collapsed .brand-sub,
-.sidebar.collapsed .sidebar-brand-text,
-.sidebar.collapsed .nav-filter-wrap,
-.sidebar.collapsed .nav-group-label,
-.sidebar.collapsed .nav-label-text,
-.sidebar.collapsed .nav-badge { display: none; }
-.sidebar.collapsed .nav-link { justify-content: center; padding: 10px 6px; }
+.sidebar { transition: width 0.18s ease, opacity 0.18s ease; }
+.sidebar.collapsed {
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.desktop-collapse-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.nav-group-btn {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  padding: 12px 10px 5px;
+  text-align: left;
+}
+.nav-group-btn:hover { color: #fff; }
 .sidebar-toggle-btn, .sidebar-close-btn {
   border: 1px solid #334155;
   background: #1e293b;
@@ -529,14 +564,15 @@ svg {
   .sidebar.open {
     transform: translateX(0);
   }
-  .sidebar.collapsed { width: min(275px, 82vw); }
-  .sidebar.collapsed .brand-sub,
-  .sidebar.collapsed .sidebar-brand-text,
-  .sidebar.collapsed .nav-filter-wrap,
-  .sidebar.collapsed .nav-group-label,
-  .sidebar.collapsed .nav-label-text,
-  .sidebar.collapsed .nav-badge { display: block; }
-  .sidebar.collapsed .nav-link { justify-content: space-between; padding: 8px 10px; }
+  .sidebar.collapsed {
+    width: min(275px, 82vw);
+    min-width: 0;
+    border-right: 1px solid #1e293b;
+    overflow: visible;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .desktop-collapse-btn { display: none; }
   .sidebar-toggle-btn { display: none; }
   .sidebar-close-btn { display: grid; }
   .mobile-nav-backdrop {

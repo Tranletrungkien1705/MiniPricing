@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { apiFetch, setUnauthorizedHandler } from './api';
 import Layout from './components/Layout';
-import { VinaCopilotDrawer, VinaPageExportProvider, VinaWorkflowMap } from './vinacore-ui';
+import { VinaCopilotDrawer, VinaPageExportProvider } from './vinacore-ui';
 import OverviewPage from './pages/OverviewPage';
 import PriceListsPage from './pages/PriceListsPage';
 import SimulatorPage from './pages/SimulatorPage';
@@ -39,6 +39,7 @@ export default function App() {
   const [badges, setBadges] = useState({ alerts: 0, approvals: 0 });
   const [refreshTick, setRefreshTick] = useState(0);
   const [toasts, setToasts] = useState([]);
+  const [ssoError] = useState(() => new URLSearchParams(window.location.search).get('sso_error') || '');
 
   const toast = useCallback((message, kind = 'ok') => {
     const id = Date.now() + Math.random();
@@ -77,14 +78,21 @@ export default function App() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const ssoErr = params.get('sso_error');
-    if (ssoErr) {
-      toast(`Đăng nhập tập trung MiniSSO chưa hoàn tất (${ssoErr}). Vui lòng bấm Đăng nhập MiniSSO để thử lại.`, 'error');
+    if (params.get('sso_error')) {
       params.delete('sso_error');
       const clean = `${window.location.pathname}${params.toString() ? `?${params}` : ''}`;
       window.history.replaceState({}, '', clean);
     }
-  }, [toast]);
+  }, []);
+
+  useEffect(() => {
+    if (session.checked && !session.authenticated && !ssoError) {
+      const base = session?.ssoLoginUrl || '/api/auth/sso/login';
+      window.location.assign(
+        `${base}?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`
+      );
+    }
+  }, [session.checked, session.authenticated, session?.ssoLoginUrl, ssoError]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -111,6 +119,63 @@ export default function App() {
     }
   }
 
+  if (!session.checked || (!session.authenticated && !ssoError)) {
+    return (
+      <div
+        style={{
+          minHeight: '100dvh',
+          display: 'grid',
+          placeItems: 'center',
+          background: '#0f172a',
+          color: '#e2e8f0',
+          padding: 24,
+          textAlign: 'center'
+        }}
+      >
+        <div>Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
+      </div>
+    );
+  }
+
+  if (!session.authenticated) {
+    return (
+      <div
+        style={{
+          minHeight: '100dvh',
+          display: 'grid',
+          placeItems: 'center',
+          background: '#0f172a',
+          padding: 24
+        }}
+      >
+        <div className="card" style={{ maxWidth: 480, width: '100%', textAlign: 'center', padding: 28 }}>
+          <div
+            className="brand-mark"
+            style={{ width: 52, height: 52, fontSize: 18, margin: '0 auto 14px', borderRadius: 14 }}
+          >
+            MP
+          </div>
+          <h2 style={{ marginTop: 0, marginBottom: 8 }}>MiniPricing Enterprise</h2>
+          <p style={{ color: 'var(--muted)', lineHeight: 1.55, marginBottom: 20 }}>
+            Đăng nhập tập trung MiniSSO chưa hoàn tất ({ssoError}). Vui lòng thử lại.
+          </p>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-primary" onClick={startSsoLogin} style={{ minWidth: 220 }}>
+              Đăng nhập tập trung qua MiniSSO
+            </button>
+            <a
+              href={session.ssoRegisterUrl || 'https://minisso.onrender.com/register'}
+              className="btn"
+              style={{ textDecoration: 'none' }}
+            >
+              Đăng ký tài khoản mới
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <BrowserRouter>
       <VinaPageExportProvider>
@@ -121,56 +186,7 @@ export default function App() {
           onStartSsoLogin={startSsoLogin}
           toast={toast}
         >
-          {!session.checked ? (
-            <div className="card">Đang đồng bộ phiên định danh tập trung MiniSSO...</div>
-          ) : !session.authenticated ? (
-            <>
-              <VinaWorkflowMap
-                title="Chu trình Quản trị Giá Đa kênh & Bảo vệ Biên (7 Bước)"
-                subtitle="Đăng nhập qua MiniSSO để xem số liệu trực tiếp và thao tác từng bước từ Giá vốn → Guardrail → Bảng giá → Mô phỏng → Duyệt L1/L2 → Repricing → Waterfall BI."
-                steps={[
-                  { id: 'b1', stepNo: 1, phase: 'input', title: 'Danh mục SKU, Giá vốn & Phí Sàn 2026', subtitle: 'Chuẩn hóa Landed Cost, thuế VAT và biểu phí TikTok/Shopee/B2B.', role: 'Sản phẩm' },
-                  { id: 'b2', stepNo: 2, phase: 'input', title: 'Thiết lập Sàn biên & Quy tắc MarginGuard', subtitle: 'Khóa biên tối thiểu & ngưỡng cảnh báo theo từng kênh.', role: 'Tài chính' },
-                  { id: 'b3', stepNo: 3, phase: 'process', title: 'Xây dựng Bảng giá Đa kênh & Bậc số lượng', subtitle: 'Thiết kế bảng giá theo hạng khách & bậc MOQ tự động.', role: 'Pricing' },
-                  { id: 'b4', stepNo: 4, phase: 'process', title: 'Mô phỏng What-If & So sánh Diff', subtitle: 'Kiểm tra Waterfall, co giãn cầu & phát hiện biến động đột biến.', role: 'Pricing' },
-                  { id: 'b5', stepNo: 5, phase: 'approve', title: 'Trình duyệt Bảng giá Maker-Checker L1/L2', subtitle: 'Phê duyệt bảng giá & Deal Desk theo ma trận SLA.', role: 'Ban GĐ' },
-                  { id: 'b6', stepNo: 6, phase: 'finance', title: 'Kích hoạt & Repricing Tự động', subtitle: 'Chạy quy tắc Repricing, cầu chì chống phá giá & đồng bộ Outbox.', role: 'Vận hành' },
-                  { id: 'b7', stepNo: 7, phase: 'done', title: 'Price Waterfall & Cảnh báo Rò rỉ Biên', subtitle: 'Theo dõi SKU dưới sàn, chỉ số PPI đối thủ & Audit giá.', role: 'Quản lý' }
-                ]}
-                activeStepId="b1"
-                onSelectStep={startSsoLogin}
-              />
-              <div className="card" style={{ maxWidth: 520, margin: '24px auto', textAlign: 'center', padding: 28 }}>
-                <div
-                  className="brand-mark"
-                  style={{ width: 52, height: 52, fontSize: 18, margin: '0 auto 14px', borderRadius: 14 }}
-                >
-                  MP
-                </div>
-                <h2 style={{ marginTop: 0, marginBottom: 8 }}>MiniPricing Enterprise</h2>
-                <p style={{ color: 'var(--muted)', lineHeight: 1.55, marginBottom: 20 }}>
-                  Hệ thống sử dụng <strong>MiniSSO Tập trung</strong> để quản trị Tài khoản &amp; Tổ chức dùng chung cho toàn bộ hệ sinh thái VinaCore. Nếu bạn đã đăng nhập trên MiniSSO, hệ thống sẽ tự động kết nối trong 1 lần bấm.
-                </p>
-                <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-                  <button type="button" className="btn btn-primary" onClick={startSsoLogin} style={{ minWidth: 220 }}>
-                    Đăng nhập tập trung qua MiniSSO
-                  </button>
-                  <a
-                    href={session.ssoRegisterUrl || 'https://minisso.onrender.com/register'}
-                    className="btn"
-                    style={{ textDecoration: 'none' }}
-                  >
-                    Đăng ký tài khoản mới (Lần đầu)
-                  </a>
-                </div>
-                <div style={{ marginTop: 14, fontSize: 12.5 }}>
-                  <a href={session.ssoPortalUrl || 'https://minisso.onrender.com/portal'} style={{ color: 'var(--muted)', textDecoration: 'underline' }}>
-                    ← Quay lại Cổng 39 Ứng dụng VinaCore
-                  </a>
-                </div>
-              </div>
-            </>
-          ) : (
+          {(
             <Routes>
               <Route path="/" element={<OverviewPage session={session} toast={toast} refreshTick={refreshTick} />} />
               <Route path="/pricelists" element={<PriceListsPage toast={toast} />} />
