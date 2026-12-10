@@ -70,7 +70,9 @@ export function isDirectOriginEnvironment(requestUrl, opts = {}) {
       : 'https://localhost';
     const targetUrl = new URL(String(requestUrl), baseOrigin);
     const host = (opts.edgeBaseUrl ? new URL(opts.edgeBaseUrl).hostname : targetUrl.hostname).toLowerCase();
-    return host === 'localhost' || host === '127.0.0.1' || host.endsWith('.onrender.com');
+    // Chỉ bỏ qua mã hóa edge khi chạy localhost. Môi trường dev khác bật bằng VITE_EDGE_CRYPTO_DIRECT_HOSTS (danh sách host, phân tách dấu phẩy).
+    const extra = String(import.meta.env?.VITE_EDGE_CRYPTO_DIRECT_HOSTS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+    return host === 'localhost' || host === '127.0.0.1' || extra.includes(host);
   } catch {
     return true;
   }

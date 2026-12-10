@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { apiFetch, setUnauthorizedHandler } from './api';
 import Layout from './components/Layout';
-import { VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider } from './vinacore-ui';
+import { VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider, VinaI18nProvider } from './vinacore-ui';
 import OverviewPage from './pages/OverviewPage';
 import PriceListsPage from './pages/PriceListsPage';
 import SimulatorPage from './pages/SimulatorPage';
@@ -28,10 +28,10 @@ const DEFAULT_SESSION = {
   email: null,
   tenant: null,
   roles: [],
-  ssoAuthority: 'https://minisso.onrender.com',
+  ssoAuthority: 'https://minisso-pw2f.onrender.com',
   ssoLoginUrl: '/api/auth/sso/login',
-  ssoRegisterUrl: 'https://minisso.onrender.com/register',
-  ssoPortalUrl: 'https://minisso.onrender.com/portal'
+  ssoRegisterUrl: 'https://minisso-pw2f.onrender.com/register',
+  ssoPortalUrl: 'https://minisso-pw2f.onrender.com/portal'
 };
 
 export default function App() {
@@ -164,7 +164,7 @@ export default function App() {
               Đăng nhập tập trung qua MiniSSO
             </button>
             <a
-              href={session.ssoRegisterUrl || 'https://minisso.onrender.com/register'}
+              href={session.ssoRegisterUrl || 'https://minisso-pw2f.onrender.com/register'}
               className="btn"
               style={{ textDecoration: 'none' }}
             >
@@ -177,6 +177,7 @@ export default function App() {
   }
 
   return (
+    <VinaI18nProvider>
     <BrowserRouter>
       <VinaPageExportProvider>
         <div style={{ display: 'flex', minHeight: '100vh', width: '100%' }}>
@@ -241,5 +242,6 @@ export default function App() {
         </div>
       </VinaPageExportProvider>
     </BrowserRouter>
+    </VinaI18nProvider>
   );
 }

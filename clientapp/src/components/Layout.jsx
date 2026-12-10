@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { useVinaPageExportContext } from '../vinacore-ui';
+import { useVinaPageExportContext, VinaLanguageSwitcher } from '../vinacore-ui';
 import { ModalBackdrop } from './BackdropOverlay';
 
 const NAV_GROUPS = [
@@ -112,7 +112,7 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
     }
   }
 
-  const ssoAuthority = session?.ssoAuthority || 'https://minisso.onrender.com';
+  const ssoAuthority = session?.ssoAuthority || 'https://minisso-pw2f.onrender.com';
   const ssoPortalUrl = session?.ssoPortalUrl || `${ssoAuthority}/portal`;
 
   return (
@@ -225,6 +225,7 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
           </div>
 
           <div className="topbar-actions">
+            <VinaLanguageSwitcher />
             {session?.authenticated ? (
               <div className="toolbar-group">
                 <button
@@ -288,7 +289,7 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
               <button type="button" className="btn btn-sm" onClick={() => setAccountOpen(false)}>✕</button>
             </div>
             <div style={{ display: 'grid', gap: 8, marginBottom: 14, fontSize: 13 }}>
-              <div><span style={{ color: 'var(--muted)' }}>Tổ chức (Tenant):</span> <strong>{session.tenant || 'VinaCore'}</strong></div>
+              <div><span style={{ color: 'var(--muted)' }}>Tổ chức:</span> <strong>{session.tenant || 'VinaCore'}</strong></div>
               <div><span style={{ color: 'var(--muted)' }}>Người dùng:</span> <strong>{session.name || '—'}</strong></div>
               <div><span style={{ color: 'var(--muted)' }}>Email:</span> <span className="mono">{session.email || '—'}</span></div>
               <div><span style={{ color: 'var(--muted)' }}>Vai trò:</span> <span className="mono">{(session.roles || []).join(', ') || 'User'}</span></div>

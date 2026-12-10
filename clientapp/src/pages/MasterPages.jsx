@@ -600,16 +600,16 @@ export function OrganizationsPage({ toast }) {
   useEffect(() => { load(); }, [search, page, pageSize]);
 
   useVinaPageExport({
-    title: 'Quản trị Tổ chức & Multi-Tenant',
+    title: 'Quản trị Tổ chức & Đa tổ chức',
     onExportExcel: () => exportTableXlsx(
-      'Danh sách Tổ chức & Multi-Tenant',
-      'ToChucMultiTenant',
+      'Danh sách Tổ chức',
+      'ToChuc',
       ['Org ID', 'Tên Tổ chức / Doanh nghiệp', 'API Key (Masked)', 'Gói dịch vụ', 'Trạng thái', 'Ngày tạo'],
       (data.items || []).map((r) => [String(r.id), r.name, r.maskedApiKey || '', r.planTier, r.isActive ? 'Active' : 'Suspended', fmtDate(r.createdAt)]),
       'to-chuc-multi-tenant'
     ),
     onExportPdf: () => exportTablePdf(
-      'QUẢN TRỊ TỔ CHỨC & MULTI-TENANT',
+      'QUẢN TRỊ TỔ CHỨC',
       `Tổng ${data.totalCount || (data.items || []).length} tổ chức`,
       ['Org ID', 'Tên Tổ chức / Doanh nghiệp', 'API Key (Masked)', 'Gói dịch vụ', 'Trạng thái', 'Ngày tạo'],
       (data.items || []).map((r) => [String(r.id), r.name, r.maskedApiKey || '', r.planTier, r.isActive ? 'Active' : 'Suspended', fmtDate(r.createdAt)]),
@@ -644,7 +644,7 @@ export function OrganizationsPage({ toast }) {
       )}
 
       <MasterTable
-        title="Quản trị Tổ chức & Multi-Tenant (/api/orgs/register đã khóa Admin-Only)"
+        title="Quản trị Tổ chức & Đa tổ chức"
         subtitle="API Key được che dấu (masked) trên giao diện; chỉ Admin mới được đăng ký Tổ chức mới"
         search={search}
         onSearchChange={(v) => { setSearch(v); setPage(1); }}
