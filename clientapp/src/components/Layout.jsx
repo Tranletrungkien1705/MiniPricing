@@ -1,13 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useVinaPageExportContext } from '../vinacore-ui';
 import { ModalBackdrop } from './BackdropOverlay';
 
 const NAV_GROUPS = [
   {
-    label: '1. Giá vốn, Phí Sàn & Sàn biên (B1–B2)',
+    label: 'Giá vốn, Phí sàn & Giá thấp nhất',
     items: [
-      { to: '/', label: 'Tổng quan & Luồng 7 Bước', end: true },
+      { to: '/', label: 'Tổng quan & Quy trình làm việc', end: true },
       { to: '/masters/product-costs', label: 'SKU & Giá vốn Chuẩn (Landed)' },
       { to: '/masters/channel-fees', label: 'Kênh bán & Biểu phí Sàn 2026' },
       { to: '/masters/tax-rules', label: 'Thuế GTGT & TT78 2026' },
@@ -15,28 +15,28 @@ const NAV_GROUPS = [
     ]
   },
   {
-    label: '2. Bảng giá, MOQ & Mô phỏng (B3–B4)',
+    label: 'Bảng giá, Số lượng tối thiểu & Thử giá',
     items: [
       { to: '/pricelists', label: 'Bảng giá Đa kênh & Vòng đời' },
-      { to: '/masters/customer-tiers', label: 'Hạng KH & Bậc MOQ' },
+      { to: '/masters/customer-tiers', label: 'Hạng KH & Bậc số lượng tối thiểu' },
       { to: '/masters/promotions', label: 'Khuyến mãi, Combo & Rebate' },
-      { to: '/simulator', label: 'Mô phỏng What-If & Co giãn Cầu' },
+      { to: '/simulator', label: 'Thử giá & Độ nhạy của khách' },
       { to: '/version-diff', label: 'So sánh Diff & Import Hàng loạt' }
     ]
   },
   {
-    label: '3. Phê duyệt L1/L2 & Repricing (B5–B6)',
+    label: 'Phê duyệt & Điều chỉnh giá tự động',
     items: [
-      { to: '/approvals', label: 'Phê duyệt, Deal Desk & SLA', badgeKey: 'approvals' },
-      { to: '/repricing', label: 'Repricing, Cầu chì & Outbox' },
-      { to: '/competitors', label: 'Đối chiếu Đối thủ & Price-War', badgeKey: 'alerts' }
+      { to: '/approvals', label: 'Phê duyệt & Thời hạn xử lý', badgeKey: 'approvals' },
+      { to: '/repricing', label: 'Điều chỉnh giá tự động & Khóa giá sàn' },
+      { to: '/competitors', label: 'So giá đối thủ & Cảnh báo phá giá', badgeKey: 'alerts' }
     ]
   },
   {
-    label: '4. Waterfall BI & Tổ chức (B7)',
+    label: 'Báo cáo & Tổ chức',
     items: [
-      { to: '/reports', label: 'Price Waterfall, Rò rỉ & Audit' },
-      { to: '/masters/organizations', label: 'Tổ chức & Multi-Tenant' }
+      { to: '/reports', label: 'Phân tích giá, Thất thoát biên & Nhật ký' },
+      { to: '/masters/organizations', label: 'Tổ chức & Đa công ty' }
     ]
   }
 ];
@@ -46,20 +46,20 @@ const EXPORT_ROUTES = new Set(['/pricelists', '/competitors', '/approvals', '/re
 
 const ROUTE_TITLES = {
   '/': 'Tổng quan Điều hành Chính sách Giá',
-  '/pricelists': 'Quản lý Bảng giá Đa tầng & Máy trạng thái Phê duyệt',
+  '/pricelists': 'Quản lý Bảng giá & Trạng thái Phê duyệt',
   '/version-diff': 'So sánh Phiên bản Bảng giá (Diff) & Import Hàng loạt',
-  '/simulator': 'Công cụ Mô phỏng Giá, Biên Lợi nhuận & Độ Co giãn Cầu',
-  '/repricing': 'Tái định giá Tự động (Repricing Rules), Cầu chì & Hàng đợi Outbox',
-  '/competitors': 'Đối chiếu Giá Đối thủ & Hàng đợi Chiến tranh giá',
-  '/approvals': 'Trung tâm Phê duyệt Bảng giá, Deal Desk & Ma trận SLA',
-  '/reports': 'Báo cáo Quản trị BI & Nhật ký Kiểm toán Giá',
-  '/masters/product-costs': 'Master Data: Danh mục SKU & Giá vốn Chuẩn (Landed Cost)',
-  '/masters/customer-tiers': 'Master Data: Hạng Khách hàng & Bậc Sản lượng MOQ',
-  '/masters/channel-fees': 'Master Data: Kênh bán & Biểu phí Sàn TMĐT 2026',
-  '/masters/guardrails': 'Master Data: Ngưỡng Bảo vệ Biên (Margin Floor Guardrails)',
-  '/masters/tax-rules': 'Master Data: Quy tắc Thuế GTGT & Tuân thủ TT78 2026',
-  '/masters/promotions': 'Master Data: Chiến dịch Khuyến mãi, Combo & Rebate',
-  '/masters/organizations': 'Master Data: Tổ chức & Quản trị Multi-Tenant'
+  '/simulator': 'Thử giá, Biên lợi nhuận & Độ nhạy của khách',
+  '/repricing': 'Điều chỉnh giá Tự động & Khóa giá sàn',
+  '/competitors': 'So giá Đối thủ & Cảnh báo phá giá',
+  '/approvals': 'Trung tâm Phê duyệt Bảng giá & Thời hạn xử lý',
+  '/reports': 'Báo cáo Quản trị & Nhật ký thay đổi giá',
+  '/masters/product-costs': 'Danh mục: Sản phẩm & Giá vốn chuẩn',
+  '/masters/customer-tiers': 'Danh mục: Hạng Khách hàng & Bậc số lượng tối thiểu',
+  '/masters/channel-fees': 'Danh mục: Kênh bán & Biểu phí Sàn TMĐT 2026',
+  '/masters/guardrails': 'Danh mục: Ngưỡng bảo vệ biên lợi nhuận',
+  '/masters/tax-rules': 'Danh mục: Quy tắc Thuế GTGT & TT78 2026',
+  '/masters/promotions': 'Danh mục: Khuyến mãi, Combo & Hoàn tiền',
+  '/masters/organizations': 'Danh mục: Tổ chức & Đa công ty'
 };
 
 export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin, toast, children }) {
@@ -70,15 +70,7 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
   const [accountOpen, setAccountOpen] = useState(false);
   const location = useLocation();
   const { exportConfig } = useVinaPageExportContext();
-  const activeGroupLabel = useMemo(() => {
-    const g = NAV_GROUPS.find((grp) => grp.items.some((i) => i.to === location.pathname));
-    return (g || NAV_GROUPS[0]).label;
-  }, [location.pathname]);
-  const [openGroups, setOpenGroups] = useState(() => [activeGroupLabel]);
-
-  useEffect(() => {
-    setOpenGroups((prev) => (prev.includes(activeGroupLabel) ? prev : [...prev, activeGroupLabel]));
-  }, [activeGroupLabel]);
+  const [openGroups, setOpenGroups] = useState([]); // mặc định đóng hết, không tự mở theo route
 
   function toggleGroup(label) {
     setOpenGroups((prev) => (prev.includes(label) ? prev.filter((l) => l !== label) : [...prev, label]));
@@ -139,7 +131,7 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
               <span className="brand-mark">MP</span>
               <span className="sidebar-brand-text">MiniPricing</span>
             </div>
-            <div className="brand-sub">Dynamic Pricing &amp; Margin Guardrail</div>
+            <div className="brand-sub">Quản lý giá &amp; bảo vệ biên lợi nhuận</div>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             <button
@@ -156,7 +148,7 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
         <div className="nav-filter-wrap">
           <input
             className="nav-filter"
-            placeholder="Lọc nhanh menu Master..."
+            placeholder="Lọc nhanh menu..."
             value={menuQuery}
             onChange={(e) => setMenuQuery(e.target.value)}
           />

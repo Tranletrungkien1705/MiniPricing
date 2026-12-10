@@ -95,6 +95,7 @@ html, body {
   padding: 12px 10px 5px;
   text-align: left;
 }
+.nav-group-btn { min-height: 38px; }
 .nav-group-btn:hover { color: #fff; }
 .sidebar-toggle-btn, .sidebar-close-btn {
   border: 1px solid #334155;
