@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { apiFetch, setUnauthorizedHandler } from './api';
 import Layout from './components/Layout';
-import { VinaCopilotDrawer, VinaPageExportProvider } from './vinacore-ui';
+import { VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider } from './vinacore-ui';
 import OverviewPage from './pages/OverviewPage';
 import PriceListsPage from './pages/PriceListsPage';
 import SimulatorPage from './pages/SimulatorPage';
@@ -179,6 +179,9 @@ export default function App() {
   return (
     <BrowserRouter>
       <VinaPageExportProvider>
+        <div style={{ display: 'flex', minHeight: '100vh', width: '100%' }}>
+          <VinaAppRail activeKey="ACC" />
+          <div style={{ flex: 1, minWidth: 0 }}>
         <Layout
           session={session}
           badges={badges}
@@ -207,6 +210,8 @@ export default function App() {
             </Routes>
           )}
         </Layout>
+          </div>
+        </div>
 
         <VinaCopilotDrawer
           key={session?.email || 'guest'}
