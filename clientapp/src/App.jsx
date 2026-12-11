@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { apiFetch, setUnauthorizedHandler } from './api';
 import Layout from './components/Layout';
-import { VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider, VinaI18nProvider } from './vinacore-ui';
+import { VinaCopilotDrawer, VinaPageExportProvider, VinaI18nProvider, VinaRowDetailHost } from './vinacore-ui';
 import OverviewPage from './pages/OverviewPage';
 import PriceListsPage from './pages/PriceListsPage';
 import SimulatorPage from './pages/SimulatorPage';
@@ -35,6 +35,14 @@ const DEFAULT_SESSION = {
 };
 
 export default function App() {
+  return (
+    <VinaI18nProvider>
+      <AppShell />
+    </VinaI18nProvider>
+  );
+}
+
+function AppShell() {
   const [session, setSession] = useState(DEFAULT_SESSION);
   const [badges, setBadges] = useState({ alerts: 0, approvals: 0 });
   const [refreshTick, setRefreshTick] = useState(0);
@@ -177,12 +185,9 @@ export default function App() {
   }
 
   return (
-    <VinaI18nProvider>
     <BrowserRouter>
       <VinaPageExportProvider>
-        <div style={{ display: 'flex', minHeight: '100vh', width: '100%' }}>
-          <VinaAppRail activeKey="ACC" />
-          <div style={{ flex: 1, minWidth: 0 }}>
+        <VinaRowDetailHost />
         <Layout
           session={session}
           badges={badges}
@@ -190,29 +195,25 @@ export default function App() {
           onStartSsoLogin={startSsoLogin}
           toast={toast}
         >
-          {(
-            <Routes>
-              <Route path="/" element={<OverviewPage session={session} toast={toast} refreshTick={refreshTick} />} />
-              <Route path="/pricelists" element={<PriceListsPage toast={toast} />} />
-              <Route path="/version-diff" element={<VersionDiffImportPage toast={toast} />} />
-              <Route path="/simulator" element={<SimulatorPage toast={toast} />} />
-              <Route path="/repricing" element={<RepricingPage toast={toast} />} />
-              <Route path="/competitors" element={<CompetitorsPage toast={toast} />} />
-              <Route path="/approvals" element={<ApprovalsPage toast={toast} />} />
-              <Route path="/reports" element={<ReportsPage toast={toast} />} />
-              <Route path="/masters/product-costs" element={<ProductCostsPage toast={toast} />} />
-              <Route path="/masters/customer-tiers" element={<CustomerTiersPage toast={toast} />} />
-              <Route path="/masters/channel-fees" element={<ChannelFeesPage toast={toast} />} />
-              <Route path="/masters/guardrails" element={<GuardrailsPage toast={toast} />} />
-              <Route path="/masters/tax-rules" element={<TaxRulesPage toast={toast} />} />
-              <Route path="/masters/promotions" element={<PromotionsPage toast={toast} />} />
-              <Route path="/masters/organizations" element={<OrganizationsPage toast={toast} />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          )}
+          <Routes>
+            <Route path="/" element={<OverviewPage session={session} toast={toast} refreshTick={refreshTick} />} />
+            <Route path="/pricelists" element={<PriceListsPage toast={toast} />} />
+            <Route path="/version-diff" element={<VersionDiffImportPage toast={toast} />} />
+            <Route path="/simulator" element={<SimulatorPage toast={toast} />} />
+            <Route path="/repricing" element={<RepricingPage toast={toast} />} />
+            <Route path="/competitors" element={<CompetitorsPage toast={toast} />} />
+            <Route path="/approvals" element={<ApprovalsPage toast={toast} />} />
+            <Route path="/reports" element={<ReportsPage toast={toast} />} />
+            <Route path="/masters/product-costs" element={<ProductCostsPage toast={toast} />} />
+            <Route path="/masters/customer-tiers" element={<CustomerTiersPage toast={toast} />} />
+            <Route path="/masters/channel-fees" element={<ChannelFeesPage toast={toast} />} />
+            <Route path="/masters/guardrails" element={<GuardrailsPage toast={toast} />} />
+            <Route path="/masters/tax-rules" element={<TaxRulesPage toast={toast} />} />
+            <Route path="/masters/promotions" element={<PromotionsPage toast={toast} />} />
+            <Route path="/masters/organizations" element={<OrganizationsPage toast={toast} />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
         </Layout>
-          </div>
-        </div>
 
         <VinaCopilotDrawer
           key={session?.email || 'guest'}
@@ -242,6 +243,5 @@ export default function App() {
         </div>
       </VinaPageExportProvider>
     </BrowserRouter>
-    </VinaI18nProvider>
   );
 }

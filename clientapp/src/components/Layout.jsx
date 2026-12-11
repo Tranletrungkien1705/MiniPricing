@@ -1,7 +1,63 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { useVinaPageExportContext, VinaLanguageSwitcher } from '../vinacore-ui';
+import {
+  useVinaPageExportContext,
+  VinaAppSwitcherButton,
+  VinaNotifBell,
+  VinaLanguageSwitcher
+} from '../vinacore-ui';
 import { ModalBackdrop } from './BackdropOverlay';
+
+const MenuIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <line x1="4" x2="20" y1="6" y2="6" />
+    <line x1="4" x2="20" y1="12" y2="12" />
+    <line x1="4" x2="20" y1="18" y2="18" />
+  </svg>
+);
+
+const PanelLeftCloseIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect width="18" height="18" x="3" y="3" rx="2" />
+    <path d="M9 3v18" />
+    <path d="m16 15-3-3 3-3" />
+  </svg>
+);
+
+const PanelLeftOpenIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect width="18" height="18" x="3" y="3" rx="2" />
+    <path d="M9 3v18" />
+    <path d="m14 9 3 3-3 3" />
+  </svg>
+);
+
+const CloseIcon = () => (
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </svg>
+);
+
+const ChevronDownIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+);
+
+const ChevronRightIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="m9 18 6-6-6-6" />
+  </svg>
+);
+
+const LogOutIcon = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+    <polyline points="16 17 21 12 16 7" />
+    <line x1="21" x2="9" y1="12" y2="12" />
+  </svg>
+);
 
 const NAV_GROUPS = [
   {
@@ -70,10 +126,14 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
   const [accountOpen, setAccountOpen] = useState(false);
   const location = useLocation();
   const { exportConfig } = useVinaPageExportContext();
-  const [openGroups, setOpenGroups] = useState([]); // mặc định đóng hết, không tự mở theo route
+  const [openGroups, setOpenGroups] = useState({}); // mặc định đóng hết, không tự mở theo route
+
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [location.pathname]);
 
   function toggleGroup(label) {
-    setOpenGroups((prev) => (prev.includes(label) ? prev.filter((l) => l !== label) : [...prev, label]));
+    setOpenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
   }
 
   const filteredGroups = useMemo(() => {
@@ -113,7 +173,6 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
   }
 
   const ssoAuthority = session?.ssoAuthority || 'https://minisso-pw2f.onrender.com';
-  const ssoPortalUrl = session?.ssoPortalUrl || `${ssoAuthority}/portal`;
 
   return (
     <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
@@ -124,31 +183,30 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
           aria-hidden="true"
         />
       )}
-      <aside className={`sidebar${sidebarCollapsed ? ' collapsed' : ''}${mobileNavOpen ? ' open' : ''}`}>
+      <aside className={`sidebar${sidebarCollapsed ? ' collapsed' : ''}${mobileNavOpen ? ' mobile-open open' : ''}`} aria-label="Điều hướng MiniPricing">
         <div className="brand-box" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <div style={{ minWidth: 0 }}>
-            <div className="brand-title">
-              <span className="brand-mark">MP</span>
-              <span className="sidebar-brand-text">MiniPricing</span>
+          <div className="brand-block">
+            <span className="brand-mark">MP</span>
+            <div style={{ minWidth: 0 }}>
+              <div className="brand-title">MiniPricing</div>
+              <div className="brand-sub">Quản lý giá &amp; bảo vệ biên</div>
             </div>
-            <div className="brand-sub">Quản lý giá &amp; bảo vệ biên lợi nhuận</div>
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button
-              type="button"
-              className="sidebar-close-btn"
-              aria-label="Đóng menu"
-              onClick={() => setMobileNavOpen(false)}
-            >
-              ✕
-            </button>
-          </div>
+          <button
+            type="button"
+            className="sidebar-close-btn"
+            aria-label="Đóng menu"
+            onClick={() => setMobileNavOpen(false)}
+          >
+            <CloseIcon />
+          </button>
         </div>
 
         <div className="nav-filter-wrap">
           <input
             className="nav-filter"
             placeholder="Lọc nhanh menu..."
+            aria-label="Lọc nhanh menu..."
             value={menuQuery}
             onChange={(e) => setMenuQuery(e.target.value)}
           />
@@ -156,44 +214,40 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
 
         <nav className="nav-scroll">
           {filteredGroups.map((g) => {
-            const isOpen = menuQuery.trim() !== '' || openGroups.includes(g.label);
+            const isOpen = menuQuery.trim() !== '' || Boolean(openGroups[g.label]);
             return (
-            <div key={g.label}>
-              <button
-                type="button"
-                className="nav-group-btn"
-                aria-expanded={isOpen}
-                onClick={() => toggleGroup(g.label)}
-              >
-                <span className="nav-group-label-text">{g.label}</span>
-                <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
-              </button>
-              {isOpen && g.items.map((item) => {
-                const badgeCount = item.badgeKey ? badges[item.badgeKey] || 0 : 0;
-                return (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    end={item.end}
-                    onClick={() => setMobileNavOpen(false)}
-                    className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-                    title={item.label}
-                  >
-                    <span className="nav-label-text">{item.label}</span>
-                    {badgeCount > 0 && <span className="nav-badge">{badgeCount}</span>}
-                  </NavLink>
-                );
-              })}
-            </div>
+              <div key={g.label} className="nav-group">
+                <button
+                  type="button"
+                  className="nav-group-btn"
+                  aria-expanded={isOpen}
+                  onClick={() => toggleGroup(g.label)}
+                >
+                  <span className="nav-group-label-text">{g.label}</span>
+                  <span className="nav-group-chev" aria-hidden="true">
+                    {isOpen ? <ChevronDownIcon /> : <ChevronRightIcon />}
+                  </span>
+                </button>
+                {isOpen && g.items.map((item) => {
+                  const badgeCount = item.badgeKey ? badges[item.badgeKey] || 0 : 0;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.end}
+                      onClick={() => setMobileNavOpen(false)}
+                      className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+                      title={item.label}
+                    >
+                      <span className="nav-label-text">{item.label}</span>
+                      {badgeCount > 0 && <span className="nav-badge">{badgeCount}</span>}
+                    </NavLink>
+                  );
+                })}
+              </div>
             );
           })}
         </nav>
-
-        <div style={{ padding: '10px 14px', borderTop: '1px solid #1e293b', fontSize: 11.5 }}>
-          <a href={ssoPortalUrl} target="_blank" rel="noreferrer" style={{ color: '#5eead4', textDecoration: 'none', fontWeight: 600 }}>
-            ← Cổng Ứng dụng VinaCore
-          </a>
-        </div>
       </aside>
 
       <div className="main-area">
@@ -203,20 +257,22 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
               type="button"
               className="mobile-menu-btn"
               aria-label="Mở menu"
+              aria-expanded={mobileNavOpen}
               onClick={() => setMobileNavOpen((v) => !v)}
             >
-              ☰
+              <MenuIcon />
             </button>
             <button
               type="button"
               className="desktop-collapse-btn"
-              aria-label={sidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
-              title={sidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+              aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
+              title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
               onClick={() => setSidebarCollapsed((c) => !c)}
             >
-              {sidebarCollapsed ? '☰' : '⇄'}
+              {sidebarCollapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}
             </button>
-            <div style={{ minWidth: 0 }}>
+            <VinaAppSwitcherButton />
+            <div className="topbar-heading">
               <div className="topbar-title">{pageTitle}</div>
               <div className="topbar-sub">
                 Quản trị bảng giá đa kênh · Bảo vệ giá sàn · Kiểm soát biên lợi nhuận 2026
@@ -225,19 +281,21 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
           </div>
 
           <div className="topbar-actions">
+            <VinaNotifBell />
             <VinaLanguageSwitcher />
             {session?.authenticated ? (
-              <div className="toolbar-group">
+              <div className="toolbar-group topbar-user-group">
                 <button
                   type="button"
-                  className="btn btn-sm"
+                  className="btn btn-sm topbar-user-btn"
                   onClick={() => setAccountOpen(true)}
                   title="Thông tin tài khoản & Tổ chức MiniSSO"
                 >
                   {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
                 </button>
-                <button type="button" className="btn btn-sm" onClick={onLogout}>
-                  Đăng xuất
+                <button type="button" className="btn btn-sm topbar-logout-btn" onClick={onLogout}>
+                  <LogOutIcon />
+                  <span className="btn-label">Đăng xuất</span>
                 </button>
               </div>
             ) : (
