@@ -110,9 +110,18 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
       ? 'Khởi tạo Bảng giá Nháp Mới'
       : location.pathname.startsWith('/pricelists/')
         ? `Chi tiết Bảng giá ${decodeURIComponent(location.pathname.slice('/pricelists/'.length))}`
-        : 'MiniPricing Enterprise');
+        : location.pathname.startsWith('/approvals/')
+          ? `Chi tiết Phê duyệt ${decodeURIComponent(location.pathname.slice('/approvals/'.length))}`
+          : location.pathname.startsWith('/repricing/')
+            ? `Chi tiết Điều chỉnh giá ${decodeURIComponent(location.pathname.slice('/repricing/'.length))}`
+            : location.pathname.startsWith('/version-diff/')
+              ? `Chi tiết Đối chiếu & Import ${decodeURIComponent(location.pathname.slice('/version-diff/'.length)).replace('__vs__', ' → ')}`
+              : 'MiniPricing Enterprise');
   const isExportScreen = EXPORT_ROUTES.has(location.pathname)
     || location.pathname.startsWith('/pricelists/')
+    || location.pathname.startsWith('/approvals/')
+    || location.pathname.startsWith('/repricing/')
+    || location.pathname.startsWith('/version-diff/')
     || location.pathname.startsWith('/masters/');
   const showExportExcel = isExportScreen && !!exportConfig?.onExportExcel;
   const showExportPdf = isExportScreen && !!exportConfig?.onExportPdf;

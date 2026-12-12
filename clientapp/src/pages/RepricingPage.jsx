@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd } from '../api';
 import { ModalBackdrop } from '../components/BackdropOverlay';
 import { useVinaPageExport } from '../vinacore-ui';
 
 export default function RepricingPage({ toast }) {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState(searchParams.get('tab') || 'rules');
   useEffect(() => {
@@ -154,12 +155,12 @@ export default function RepricingPage({ toast }) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div data-no-row-detail="true" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="tabs-row">
-        <button type="button" className={`tab-btn${tab === 'rules' ? ' active' : ''}`} onClick={() => setTab('rules')}>
+        <button type="button" className={`tab-btn${tab === 'rules' ? ' active' : ''}`} onClick={() => { setTab('rules'); setSearchParams({ tab: 'rules' }); }}>
           Quy tắc Tái định giá &amp; Cầu chì ({rules.totalCount})
         </button>
-        <button type="button" className={`tab-btn${tab === 'outbox' ? ' active' : ''}`} onClick={() => setTab('outbox')}>
+        <button type="button" className={`tab-btn${tab === 'outbox' ? ' active' : ''}`} onClick={() => { setTab('outbox'); setSearchParams({ tab: 'outbox' }); }}>
           Hàng đợi Outbox Đồng bộ Đa kênh ({outbox.totalCount})
         </button>
       </div>
@@ -214,7 +215,7 @@ export default function RepricingPage({ toast }) {
             </div>
 
             <div className="table-wrap">
-              <table className="data-table">
+              <table className="data-table" data-no-row-detail="true">
                 <thead>
                   <tr>
                     <th>Mã Rule</th>
@@ -230,8 +231,13 @@ export default function RepricingPage({ toast }) {
                 </thead>
                 <tbody>
                   {(rules.items || []).map((r) => (
-                    <tr key={r.ruleCode}>
-                      <td className="mono"><strong>{r.ruleCode}</strong></td>
+                    <tr
+                      key={r.ruleCode}
+                      data-no-row-detail="true"
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => navigate(`/repricing/${encodeURIComponent(r.ruleCode)}`)}
+                    >
+                      <td className="mono"><strong style={{ color: 'var(--primary)' }}>{r.ruleCode}</strong></td>
                       <td>{r.ruleName}</td>
                       <td><span className="badge badge-teal">{r.targetChannelCode}</span></td>
                       <td>{r.formulaType} ({r.formulaParamPct}% / {fmtVnd(r.formulaFixedVnd)})</td>
@@ -239,8 +245,9 @@ export default function RepricingPage({ toast }) {
                       <td className="num">{fmtPct(r.maxDailyChangePct)}</td>
                       <td>{r.minFloorRespect ? <span className="badge badge-ok">Khóa cứng</span> : <span className="badge badge-warn">Tắt</span>}</td>
                       <td className="num">{r.hitCount}</td>
-                      <td>
+                      <td onClick={(e) => e.stopPropagation()}>
                         <div className="toolbar-group" style={{ flexWrap: 'nowrap' }}>
+                          <button type="button" className="btn btn-sm btn-primary" onClick={() => navigate(`/repricing/${encodeURIComponent(r.ruleCode)}`)}>Chi tiết</button>
                           <button type="button" className="btn btn-sm" onClick={() => { setForm({ ...r }); setModalOpen(true); }}>Sửa</button>
                           <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteRule(r.ruleCode)}>Xóa</button>
                         </div>
@@ -271,7 +278,7 @@ export default function RepricingPage({ toast }) {
                 Kết quả Chạy Repricing Tự động ({runReport.draftPriceListCode || 'Preview'})
               </div>
               <div className="table-wrap">
-                <table className="data-table">
+                <table className="data-table" data-no-row-detail="true">
                   <thead>
                     <tr>
                       <th>SKU</th>
@@ -286,7 +293,12 @@ export default function RepricingPage({ toast }) {
                   </thead>
                   <tbody>
                     {(runReport.proposals || []).map((p, idx) => (
-                      <tr key={idx}>
+                      <tr
+                        key={idx}
+                        data-no-row-detail="true"
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => navigate(`/repricing/${encodeURIComponent(p.ruleCode)}`)}
+                      >
                         <td className="mono"><strong>{p.itemCode}</strong></td>
                         <td>{p.competitorChannel} · {p.competitorName}</td>
                         <td className="mono">{p.ruleCode}</td>
@@ -316,7 +328,7 @@ export default function RepricingPage({ toast }) {
           </div>
 
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table" data-no-row-detail="true">
               <thead>
                 <tr>
                   <th>Mã Outbox</th>
@@ -331,18 +343,26 @@ export default function RepricingPage({ toast }) {
               </thead>
               <tbody>
                 {(outbox.items || []).map((o) => (
-                  <tr key={o.id}>
-                    <td className="mono"><strong>{o.outboxCode}</strong></td>
+                  <tr
+                    key={o.id}
+                    data-no-row-detail="true"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => navigate(`/repricing/${encodeURIComponent(o.outboxCode)}`)}
+                  >
+                    <td className="mono"><strong style={{ color: 'var(--primary)' }}>{o.outboxCode}</strong></td>
                     <td>{o.eventType}</td>
                     <td className="mono">{o.priceListCode}</td>
                     <td><span className="badge badge-info">{o.targetApp}</span></td>
                     <td><span className={`badge ${o.status === 'Acked' ? 'badge-ok' : 'badge-warn'}`}>{o.status}</span></td>
                     <td className="num">{o.retryCount}</td>
                     <td>{fmtDate(o.dispatchedAt || o.createdAt)}</td>
-                    <td>
-                      {o.status !== 'Acked' && (
-                        <button type="button" className="btn btn-sm btn-primary" onClick={() => dispatchOutbox(o.id)}>Đẩy ngay</button>
-                      )}
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <div className="toolbar-group" style={{ flexWrap: 'nowrap' }}>
+                        <button type="button" className="btn btn-sm" onClick={() => navigate(`/repricing/${encodeURIComponent(o.outboxCode)}`)}>Chi tiết</button>
+                        {o.status !== 'Acked' && (
+                          <button type="button" className="btn btn-sm btn-primary" onClick={() => dispatchOutbox(o.id)}>Đẩy ngay</button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

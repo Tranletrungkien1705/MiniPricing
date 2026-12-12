@@ -1,8 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { apiFetch, downloadBinary, exportTablePdf, exportTableXlsx, fmtPct, fmtVnd } from '../api';
 import { useVinaPageExport } from '../vinacore-ui';
 
+const IMPORT_STORAGE_KEY = 'minipricing_last_import_batch_v1';
+
 export default function VersionDiffImportPage({ toast }) {
+  const navigate = useNavigate();
   const [tab, setTab] = useState('diff');
   const [lists, setLists] = useState([]);
   const [baseCode, setBaseCode] = useState('');
@@ -65,6 +69,9 @@ export default function VersionDiffImportPage({ toast }) {
         body: JSON.stringify({ csvText, confirmExtremeVariance: confirmExtreme })
       });
       setImportResult(r);
+      try {
+        sessionStorage.setItem(IMPORT_STORAGE_KEY, JSON.stringify({ targetCode: importTargetCode, csvText, confirmExtreme, importResult: r }));
+      } catch {}
       toast(`Đã import ${r.imported} dòng thành công${r.failed > 0 ? `, lỗi ${r.failed} dòng` : ''}.`, r.failed > 0 ? 'warn' : 'ok');
     } catch (err) {
       toast(err.message, 'error');
@@ -72,6 +79,44 @@ export default function VersionDiffImportPage({ toast }) {
       setImporting(false);
     }
   }
+
+  function openDiffDetail(row = null) {
+    if (!baseCode || !targetCode) return;
+    const pairId = encodeURIComponent(`${baseCode}__vs__${targetCode}`);
+    if (row) {
+      navigate(`/version-diff/${pairId}?sku=${encodeURIComponent(row.itemCode)}&tier=${encodeURIComponent(row.tier)}`);
+    } else {
+      navigate(`/version-diff/${pairId}`);
+    }
+  }
+
+  function openImportDetail() {
+    const code = importTargetCode || lists[0]?.code || 'DRAFT';
+    try {
+      sessionStorage.setItem(IMPORT_STORAGE_KEY, JSON.stringify({ targetCode: code, csvText, confirmExtreme, importResult }));
+    } catch {}
+    navigate(`/version-diff/${encodeURIComponent(`import-${code}`)}`, {
+      state: { csvText, confirmExtreme, importResult }
+    });
+  }
+
+  const parsedCsvPreview = useMemo(() => {
+    return String(csvText || '')
+      .split(/\r?\n/)
+      .map((raw, idx) => ({ raw: raw.trim(), lineNo: idx + 1 }))
+      .filter(({ raw }) => raw && !raw.startsWith('#') && !/^itemcode\b/i.test(raw))
+      .map(({ raw, lineNo }) => {
+        const parts = raw.split(/[,;\t]/).map((p) => p.trim());
+        return {
+          lineNo,
+          itemCode: (parts[0] || '').toUpperCase(),
+          tier: parts.length >= 3 ? parts[1] : 'Default',
+          price: Number((parts.length >= 3 ? parts[2] : parts[1] || '').replace(/_/g, '')),
+          uomCode: parts[3] || 'CAI',
+          minQty: Number(parts[4]) || 1
+        };
+      });
+  }, [csvText]);
 
   const totalPages = Math.max(1, Math.ceil(diffRows.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -96,7 +141,7 @@ export default function VersionDiffImportPage({ toast }) {
   }, [tab, baseCode, targetCode, csvText, importTargetCode]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div data-no-row-detail="true" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="tabs-row">
         <button type="button" className={`tab-btn${tab === 'diff' ? ' active' : ''}`} onClick={() => setTab('diff')}>
           1. So sánh Phiên bản Bảng giá (Version Diff)
@@ -129,11 +174,14 @@ export default function VersionDiffImportPage({ toast }) {
               <button type="button" className="btn btn-sm btn-primary" disabled={diffBusy} onClick={runDiff}>
                 {diffBusy ? 'Đang so sánh...' : 'So sánh ngay'}
               </button>
+              <button type="button" className="btn btn-sm" disabled={!baseCode || !targetCode} onClick={() => openDiffDetail()}>
+                Chi tiết Toàn trang →
+              </button>
             </div>
           </div>
 
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table" data-no-row-detail="true">
               <thead>
                 <tr>
                   <th>SKU</th>
@@ -144,15 +192,21 @@ export default function VersionDiffImportPage({ toast }) {
                   <th className="num">%</th>
                   <th className="num">Biên đích</th>
                   <th>Biến động</th>
+                  <th>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
                 {sliced.length === 0 ? (
-                  <tr><td colSpan={8} style={{ textAlign: 'center', padding: 20, color: 'var(--muted)' }}>Chưa có dữ liệu so sánh.</td></tr>
+                  <tr><td colSpan={9} style={{ textAlign: 'center', padding: 20, color: 'var(--muted)' }}>Chưa có dữ liệu so sánh.</td></tr>
                 ) : (
                   sliced.map((r, i) => (
-                    <tr key={`${r.itemCode}-${r.tier}-${i}`}>
-                      <td className="mono"><strong>{r.itemCode}</strong></td>
+                    <tr
+                      key={`${r.itemCode}-${r.tier}-${i}`}
+                      data-no-row-detail="true"
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => openDiffDetail(r)}
+                    >
+                      <td className="mono"><strong style={{ color: 'var(--primary)' }}>{r.itemCode}</strong></td>
                       <td>{r.tier}</td>
                       <td className="num">{r.basePriceVnd != null ? fmtVnd(r.basePriceVnd) : '—'}</td>
                       <td className="num"><strong>{r.targetPriceVnd != null ? fmtVnd(r.targetPriceVnd) : '—'}</strong></td>
@@ -167,6 +221,9 @@ export default function VersionDiffImportPage({ toast }) {
                         }`}>
                           {r.changeType}
                         </span>
+                      </td>
+                      <td onClick={(e) => e.stopPropagation()}>
+                        <button type="button" className="btn btn-sm" onClick={() => openDiffDetail(r)}>Chi tiết</button>
                       </td>
                     </tr>
                   ))
@@ -221,12 +278,58 @@ export default function VersionDiffImportPage({ toast }) {
                 onChange={(e) => setCsvText(e.target.value)}
               />
             </div>
-            <div className="field full">
+            <div className="field full" style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
               <button type="submit" className="btn btn-primary" disabled={importing}>
                 {importing ? 'Đang import...' : 'Thực thi Import Hàng loạt'}
               </button>
+              <button type="button" className="btn" onClick={openImportDetail}>
+                Chi tiết Kiểm định Lô Import →
+              </button>
             </div>
           </form>
+
+          {parsedCsvPreview.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 8 }}>
+                Xem trước các dòng CSV sẽ Import ({parsedCsvPreview.length} dòng)
+              </div>
+              <div className="table-wrap">
+                <table className="data-table" data-no-row-detail="true">
+                  <thead>
+                    <tr>
+                      <th className="num">Dòng</th>
+                      <th>SKU</th>
+                      <th>Tier</th>
+                      <th className="num">Đơn giá</th>
+                      <th>ĐVT</th>
+                      <th className="num">MOQ</th>
+                      <th>Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {parsedCsvPreview.map((row) => (
+                      <tr
+                        key={`${row.lineNo}-${row.itemCode}`}
+                        data-no-row-detail="true"
+                        style={{ cursor: 'pointer' }}
+                        onClick={openImportDetail}
+                      >
+                        <td className="num mono">{row.lineNo}</td>
+                        <td className="mono"><strong style={{ color: 'var(--primary)' }}>{row.itemCode}</strong></td>
+                        <td>{row.tier}</td>
+                        <td className="num"><strong>{Number.isFinite(row.price) ? fmtVnd(row.price) : 'Lỗi'}</strong></td>
+                        <td className="mono">{row.uomCode}</td>
+                        <td className="num">{row.minQty}</td>
+                        <td onClick={(e) => e.stopPropagation()}>
+                          <button type="button" className="btn btn-sm" onClick={openImportDetail}>Chi tiết</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {importResult && (
             <div className={`alert-banner ${importResult.failed > 0 ? 'alert-warn' : 'alert-ok'}`} style={{ marginTop: 14 }}>

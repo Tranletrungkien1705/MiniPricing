@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd } from '../api';
 import { ModalBackdrop } from '../components/BackdropOverlay';
 import { useVinaPageExport } from '../vinacore-ui';
 import { statusBadgeClass } from './OverviewPage';
 
 export default function ApprovalsPage({ toast }) {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState(searchParams.get('tab') || 'queue');
   useEffect(() => {
@@ -229,7 +230,7 @@ export default function ApprovalsPage({ toast }) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div data-no-row-detail="true" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="tabs-row">
         <button type="button" className={`tab-btn${tab === 'queue' ? ' active' : ''}`} onClick={() => { setTab('queue'); setSearchParams({ tab: 'queue' }); }}>
           Hàng đợi Phê duyệt &amp; Deal Desk ({ovTotal})
@@ -251,7 +252,7 @@ export default function ApprovalsPage({ toast }) {
               </div>
             </div>
             <div className="table-wrap">
-              <table className="data-table">
+              <table className="data-table" data-no-row-detail="true">
                 <thead>
                   <tr>
                     <th>Mã bảng</th>
@@ -270,8 +271,13 @@ export default function ApprovalsPage({ toast }) {
                     <tr><td colSpan={9} style={{ textAlign: 'center', padding: 20, color: 'var(--muted)' }}>Không có bảng giá nào đang chờ phê duyệt.</td></tr>
                   ) : (
                     lists.map((l) => (
-                      <tr key={l.code}>
-                        <td className="mono"><strong>{l.code}</strong></td>
+                      <tr
+                        key={l.code}
+                        data-no-row-detail="true"
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => navigate(`/approvals/${encodeURIComponent(l.code)}`)}
+                      >
+                        <td className="mono"><strong style={{ color: 'var(--primary)' }}>{l.code}</strong></td>
                         <td>{l.name}</td>
                         <td>{l.channelCode || 'Omni'}</td>
                         <td>{l.submittedBy || l.createdBy}</td>
@@ -279,9 +285,10 @@ export default function ApprovalsPage({ toast }) {
                         <td className="num">{fmtPct(l.avgNetMarginPct)}</td>
                         <td className="num">{l.floorBreaches > 0 ? <span className="badge badge-danger">{l.floorBreaches}</span> : <span className="badge badge-ok">0</span>}</td>
                         <td><span className={statusBadgeClass(l.status)}>{l.status}</span></td>
-                        <td>
-                          <div className="toolbar-group">
-                            <button type="button" className="btn btn-sm btn-primary" onClick={() => handleListDecision(l.code, true)}>Duyệt &amp; Kích hoạt</button>
+                        <td onClick={(e) => e.stopPropagation()}>
+                          <div className="toolbar-group" style={{ flexWrap: 'nowrap' }}>
+                            <button type="button" className="btn btn-sm" onClick={() => navigate(`/approvals/${encodeURIComponent(l.code)}`)}>Chi tiết</button>
+                            <button type="button" className="btn btn-sm btn-primary" onClick={() => handleListDecision(l.code, true)}>Duyệt</button>
                             <button type="button" className="btn btn-sm btn-danger" onClick={() => handleListDecision(l.code, false)}>Từ chối</button>
                           </div>
                         </td>
@@ -308,7 +315,7 @@ export default function ApprovalsPage({ toast }) {
             </div>
 
             <div className="table-wrap">
-              <table className="data-table">
+              <table className="data-table" data-no-row-detail="true">
                 <thead>
                   <tr>
                     <th>Mã Deal</th>
@@ -324,8 +331,13 @@ export default function ApprovalsPage({ toast }) {
                 </thead>
                 <tbody>
                   {overrides.map((o) => (
-                    <tr key={o.overrideCode}>
-                      <td className="mono"><strong>{o.overrideCode}</strong><div style={{ fontSize: 11, color: 'var(--muted)' }}>{o.quoteRefNo}</div></td>
+                    <tr
+                      key={o.overrideCode}
+                      data-no-row-detail="true"
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => navigate(`/approvals/${encodeURIComponent(o.overrideCode)}`)}
+                    >
+                      <td className="mono"><strong style={{ color: 'var(--primary)' }}>{o.overrideCode}</strong><div style={{ fontSize: 11, color: 'var(--muted)' }}>{o.quoteRefNo}</div></td>
                       <td>{o.customerName}<div style={{ fontSize: 11, color: 'var(--muted)' }}>{o.channelCode} · {o.customerTierCode}</div></td>
                       <td className="mono">{o.itemCode} × {o.qty}</td>
                       <td className="num">{fmtVnd(o.standardPriceVnd)}</td>
@@ -341,15 +353,16 @@ export default function ApprovalsPage({ toast }) {
                         </span>
                         {o.overrideToken && <div className="mono" style={{ fontSize: 11, marginTop: 2 }}>{o.overrideToken}</div>}
                       </td>
-                      <td>
-                        {(o.status === 'PendingL1' || o.status === 'PendingL2') ? (
-                          <div className="toolbar-group">
-                            <button type="button" className="btn btn-sm btn-primary" onClick={() => handleOverrideDecision(o.overrideCode, true)}>Duyệt</button>
-                            <button type="button" className="btn btn-sm btn-danger" onClick={() => handleOverrideDecision(o.overrideCode, false)}>Từ chối</button>
-                          </div>
-                        ) : (
-                          <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>{fmtDate(o.decidedAt)}</span>
-                        )}
+                      <td onClick={(e) => e.stopPropagation()}>
+                        <div className="toolbar-group" style={{ flexWrap: 'nowrap' }}>
+                          <button type="button" className="btn btn-sm" onClick={() => navigate(`/approvals/${encodeURIComponent(o.overrideCode)}`)}>Chi tiết</button>
+                          {(o.status === 'PendingL1' || o.status === 'PendingL2') ? (
+                            <>
+                              <button type="button" className="btn btn-sm btn-primary" onClick={() => handleOverrideDecision(o.overrideCode, true)}>Duyệt</button>
+                              <button type="button" className="btn btn-sm btn-danger" onClick={() => handleOverrideDecision(o.overrideCode, false)}>Từ chối</button>
+                            </>
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -395,7 +408,7 @@ export default function ApprovalsPage({ toast }) {
           </div>
 
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table" data-no-row-detail="true">
               <thead>
                 <tr>
                   <th>Mã Ma trận</th>
@@ -411,8 +424,13 @@ export default function ApprovalsPage({ toast }) {
               </thead>
               <tbody>
                 {matrix.map((m) => (
-                  <tr key={m.matrixCode}>
-                    <td className="mono"><strong>{m.matrixCode}</strong></td>
+                  <tr
+                    key={m.matrixCode}
+                    data-no-row-detail="true"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => navigate(`/approvals/${encodeURIComponent(m.matrixCode)}`)}
+                  >
+                    <td className="mono"><strong style={{ color: 'var(--primary)' }}>{m.matrixCode}</strong></td>
                     <td><span className="badge badge-teal">{m.scopeChannel}</span></td>
                     <td className="num">{fmtPct(m.minMarginPct)}</td>
                     <td className="num">{fmtPct(m.maxMarginPct)}</td>
@@ -420,8 +438,9 @@ export default function ApprovalsPage({ toast }) {
                     <td><span className="badge badge-info">{m.requiredLevel}</span></td>
                     <td className="num">{m.slaHours}h</td>
                     <td className="mono">{m.autoEscalateToLevel}</td>
-                    <td>
+                    <td onClick={(e) => e.stopPropagation()}>
                       <div className="toolbar-group" style={{ flexWrap: 'nowrap' }}>
+                        <button type="button" className="btn btn-sm" onClick={() => navigate(`/approvals/${encodeURIComponent(m.matrixCode)}`)}>Chi tiết</button>
                         <button type="button" className="btn btn-sm" onClick={() => { setMForm({ ...m }); setShowMatrixModal(true); }}>Sửa</button>
                         <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteMatrix(m.matrixCode)}>Xóa</button>
                       </div>

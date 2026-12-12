@@ -8,9 +8,12 @@ import PriceListsPage from './pages/PriceListsPage';
 import PriceListDetailPage from './pages/PriceListDetailPage';
 import SimulatorPage from './pages/SimulatorPage';
 import RepricingPage from './pages/RepricingPage';
+import RepricingDetailPage from './pages/RepricingDetailPage';
 import VersionDiffImportPage from './pages/VersionDiffImportPage';
+import VersionDiffDetailPage from './pages/VersionDiffDetailPage';
 import CompetitorsPage from './pages/CompetitorsPage';
 import ApprovalsPage from './pages/ApprovalsPage';
+import ApprovalDetailPage from './pages/ApprovalDetailPage';
 import ReportsPage from './pages/ReportsPage';
 import {
   ChannelFeesPage,
@@ -218,10 +221,13 @@ function AppShell() {
             <Route path="/pricelists/new" element={<PriceListDetailPage toast={toast} />} />
             <Route path="/pricelists/:code" element={<PriceListDetailPage toast={toast} />} />
             <Route path="/version-diff" element={<VersionDiffImportPage toast={toast} />} />
+            <Route path="/version-diff/:id" element={<VersionDiffDetailPage toast={toast} />} />
             <Route path="/simulator" element={<SimulatorPage toast={toast} />} />
             <Route path="/repricing" element={<RepricingPage toast={toast} />} />
+            <Route path="/repricing/:id" element={<RepricingDetailPage toast={toast} />} />
             <Route path="/competitors" element={<CompetitorsPage toast={toast} />} />
             <Route path="/approvals" element={<ApprovalsPage toast={toast} />} />
+            <Route path="/approvals/:id" element={<ApprovalDetailPage toast={toast} session={session} />} />
             <Route path="/reports" element={<ReportsPage toast={toast} />} />
             <Route path="/masters/product-costs" element={<ProductCostsPage toast={toast} />} />
             <Route path="/masters/customer-tiers" element={<CustomerTiersPage toast={toast} />} />
