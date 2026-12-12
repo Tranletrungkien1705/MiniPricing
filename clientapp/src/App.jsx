@@ -5,6 +5,7 @@ import Layout from './components/Layout';
 import { VinaCopilotDrawer, VinaPageExportProvider, VinaI18nProvider, VinaRowDetailHost } from './vinacore-ui';
 import OverviewPage from './pages/OverviewPage';
 import PriceListsPage from './pages/PriceListsPage';
+import PriceListDetailPage from './pages/PriceListDetailPage';
 import SimulatorPage from './pages/SimulatorPage';
 import RepricingPage from './pages/RepricingPage';
 import VersionDiffImportPage from './pages/VersionDiffImportPage';
@@ -214,6 +215,8 @@ function AppShell() {
           <Routes>
             <Route path="/" element={<OverviewPage session={session} toast={toast} refreshTick={refreshTick} />} />
             <Route path="/pricelists" element={<PriceListsPage toast={toast} />} />
+            <Route path="/pricelists/new" element={<PriceListDetailPage toast={toast} />} />
+            <Route path="/pricelists/:code" element={<PriceListDetailPage toast={toast} />} />
             <Route path="/version-diff" element={<VersionDiffImportPage toast={toast} />} />
             <Route path="/simulator" element={<SimulatorPage toast={toast} />} />
             <Route path="/repricing" element={<RepricingPage toast={toast} />} />

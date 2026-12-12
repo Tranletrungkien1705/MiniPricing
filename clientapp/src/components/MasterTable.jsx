@@ -22,7 +22,9 @@ export default function MasterTable({
   emptyText = 'Chưa có dữ liệu phù hợp.',
   onEdit,
   onDelete,
-  extraActions
+  extraActions,
+  onRowClick,
+  noRowDetail = false
 }) {
   return (
     <div className="card">
@@ -66,7 +68,7 @@ export default function MasterTable({
       </div>
 
       <div className="table-wrap">
-        <table className="data-table">
+        <table className="data-table" {...(noRowDetail ? { 'data-no-row-detail': 'true' } : {})}>
           <thead>
             <tr>
               {columns.map((c) => (
@@ -92,7 +94,12 @@ export default function MasterTable({
               </tr>
             ) : (
               rows.map((r, idx) => (
-                <tr key={rowKey ? rowKey(r, idx) : idx}>
+                <tr
+                  key={rowKey ? rowKey(r, idx) : idx}
+                  {...(noRowDetail ? { 'data-no-row-detail': 'true' } : {})}
+                  style={onRowClick ? { cursor: 'pointer' } : undefined}
+                  onClick={onRowClick ? () => onRowClick(r) : undefined}
+                >
                   {columns.map((c) => (
                     <td
                       key={c.key}
@@ -102,7 +109,7 @@ export default function MasterTable({
                     </td>
                   ))}
                   {(onEdit || onDelete || extraActions) && (
-                    <td>
+                    <td onClick={onRowClick ? (e) => e.stopPropagation() : undefined}>
                       <div className="toolbar-group" style={{ flexWrap: 'nowrap' }}>
                         {extraActions?.(r)}
                         {onEdit && (

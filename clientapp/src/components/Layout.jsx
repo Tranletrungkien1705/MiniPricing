@@ -145,8 +145,15 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
     })).filter((g) => g.items.length > 0);
   }, [menuQuery]);
 
-  const pageTitle = ROUTE_TITLES[location.pathname] || 'MiniPricing Enterprise';
-  const isExportScreen = EXPORT_ROUTES.has(location.pathname) || location.pathname.startsWith('/masters/');
+  const pageTitle = ROUTE_TITLES[location.pathname]
+    || (location.pathname === '/pricelists/new'
+      ? 'Khởi tạo Bảng giá Nháp Mới'
+      : location.pathname.startsWith('/pricelists/')
+        ? `Chi tiết Bảng giá ${decodeURIComponent(location.pathname.slice('/pricelists/'.length))}`
+        : 'MiniPricing Enterprise');
+  const isExportScreen = EXPORT_ROUTES.has(location.pathname)
+    || location.pathname.startsWith('/pricelists/')
+    || location.pathname.startsWith('/masters/');
   const showExportExcel = isExportScreen && !!exportConfig?.onExportExcel;
   const showExportPdf = isExportScreen && !!exportConfig?.onExportPdf;
 
