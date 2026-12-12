@@ -121,7 +121,7 @@ public class PlatformCopilotAndConsentTests
         {
             await using var factory = CreateFactory(dbFile);
 
-            // Guest has 0 tools & receives 403
+            // Guest has 0 tools & receives 401 Unauthorized
             using var guest = factory.CreateClient();
             var guestMeta = await guest.GetFromJsonAsync<JsonElement>("/api/v1/copilot/meta");
             Assert.Empty(guestMeta.GetProperty("allowedTools").EnumerateArray());
@@ -129,7 +129,7 @@ public class PlatformCopilotAndConsentTests
             {
                 message = "Tra giá SKU DEN-MAN-HINH-PRO trên kênh TIKTOK"
             });
-            Assert.Equal(HttpStatusCode.Forbidden, guestDenied.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, guestDenied.StatusCode);
 
             // Pricing Analyst executes all 4 tools cleanly
             using var analyst = factory.CreateClient();
