@@ -62,6 +62,7 @@ public static class Seeder
     {
         await db.Database.EnsureCreatedAsync();
 
+        await VinaCore.Data.VinaEfSchemaHealer.EnsureSchemaAsync(db);
         var isPg = db.Database.ProviderName?.Contains("Npgsql", StringComparison.OrdinalIgnoreCase) == true;
         if (isPg)
         {
