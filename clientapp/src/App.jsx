@@ -58,7 +58,7 @@ function AppShell() {
   }, []);
 
   const startSsoLogin = useCallback(() => {
-    const returnTo = `${window.location.pathname}${window.location.search}`;
+    const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     const base = session?.ssoLoginUrl || '/api/auth/sso/login';
     window.location.assign(`${base}?returnTo=${encodeURIComponent(returnTo)}`);
   }, [session?.ssoLoginUrl]);
@@ -88,19 +88,42 @@ function AppShell() {
     const params = new URLSearchParams(window.location.search);
     if (params.get('sso_error')) {
       params.delete('sso_error');
-      const clean = `${window.location.pathname}${params.toString() ? `?${params}` : ''}`;
+      const clean = `${window.location.pathname}${params.toString() ? `?${params}` : ''}${window.location.hash}`;
       window.history.replaceState({}, '', clean);
     }
   }, []);
 
+  const ssoRetrying = Boolean(
+    ssoError &&
+      (() => {
+        try {
+          return sessionStorage.getItem('vc_sso_retried') !== '1';
+        } catch {
+          return false;
+        }
+      })()
+  );
+
   useEffect(() => {
-    if (session.checked && !session.authenticated && !ssoError) {
-      const base = session?.ssoLoginUrl || '/api/auth/sso/login';
-      window.location.assign(
-        `${base}?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`
-      );
+    if (session.authenticated) {
+      try { sessionStorage.removeItem('vc_sso_retried'); } catch {}
+      return;
     }
-  }, [session.checked, session.authenticated, session?.ssoLoginUrl, ssoError]);
+    if (!session.checked) return;
+    if (!ssoError) {
+      startSsoLogin();
+      return;
+    }
+    try {
+      if (sessionStorage.getItem('vc_sso_retried') !== '1') {
+        const t = setTimeout(() => {
+          try { sessionStorage.setItem('vc_sso_retried', '1'); } catch {}
+          startSsoLogin();
+        }, 1200);
+        return () => clearTimeout(t);
+      }
+    } catch {}
+  }, [session.checked, session.authenticated, ssoError, startSsoLogin]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -127,7 +150,7 @@ function AppShell() {
     }
   }
 
-  if (!session.checked || (!session.authenticated && !ssoError)) {
+  if (!session.checked || (!session.authenticated && (!ssoError || ssoRetrying))) {
     return (
       <div
         style={{
@@ -169,15 +192,8 @@ function AppShell() {
           </p>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-primary" onClick={startSsoLogin} style={{ minWidth: 220 }}>
-              Đăng nhập tập trung qua MiniSSO
+              Đăng nhập qua MiniSSO
             </button>
-            <a
-              href={session.ssoRegisterUrl || 'https://minisso-pw2f.onrender.com/register'}
-              className="btn"
-              style={{ textDecoration: 'none' }}
-            >
-              Đăng ký tài khoản mới
-            </a>
           </div>
         </div>
       </div>
