@@ -313,7 +313,9 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
     // ===== 5. Tax Rules & Promotions =====
     public async Task<PagedResult<TaxRule>> ListTaxRulesAsync(string? search, int page = 1, int pageSize = 15)
     {
-        var all = await db.TaxRules.Where(x => x.OrgId == Org).OrderByDescending(x => x.VatRatePct).ToListAsync();
+        var all = (await db.TaxRules.Where(x => x.OrgId == Org).ToListAsync())
+            .OrderByDescending(x => x.VatRatePct)
+            .ToList();
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim();
