@@ -71,7 +71,7 @@ export default function VersionDiffImportPage({ toast }) {
       setImportResult(r);
       try {
         sessionStorage.setItem(IMPORT_STORAGE_KEY, JSON.stringify({ targetCode: importTargetCode, csvText, confirmExtreme, importResult: r }));
-      } catch {}
+      } catch (err) { console.warn('[VinaCore]', err?.message || err); }
       toast(`Đã import ${r.imported} dòng thành công${r.failed > 0 ? `, lỗi ${r.failed} dòng` : ''}.`, r.failed > 0 ? 'warn' : 'ok');
     } catch (err) {
       toast(err.message, 'error');
@@ -94,7 +94,7 @@ export default function VersionDiffImportPage({ toast }) {
     const code = importTargetCode || lists[0]?.code || 'DRAFT';
     try {
       sessionStorage.setItem(IMPORT_STORAGE_KEY, JSON.stringify({ targetCode: code, csvText, confirmExtreme, importResult }));
-    } catch {}
+    } catch (err) { console.warn('[VinaCore]', err?.message || err); }
     navigate(`/version-diff/${encodeURIComponent(`import-${code}`)}`, {
       state: { csvText, confirmExtreme, importResult }
     });

@@ -114,14 +114,14 @@ export default function PriceListsPage({ toast }) {
         filterSlot={
           <select className="select" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
             <option value="">Tất cả trạng thái</option>
-            <option value="Draft">Draft</option>
-            <option value="MarginSimulated">MarginSimulated</option>
-            <option value="PendingApproval">PendingApproval</option>
-            <option value="Active">Active</option>
-            <option value="Scheduled">Scheduled</option>
-            <option value="Suspended">Suspended</option>
-            <option value="Expired">Expired</option>
-            <option value="Archived">Archived</option>
+            <option value="Draft">Bản nháp</option>
+            <option value="MarginSimulated">Mô phỏng biên LN</option>
+            <option value="PendingApproval">Chờ phê duyệt</option>
+            <option value="Active">Đang hoạt động</option>
+            <option value="Scheduled">Đã lên lịch</option>
+            <option value="Suspended">Tạm ngưng</option>
+            <option value="Expired">Hết hạn</option>
+            <option value="Archived">Đã lưu trữ</option>
           </select>
         }
         columns={[

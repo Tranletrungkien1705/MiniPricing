@@ -90,7 +90,7 @@ export default function VersionDiffDetailPage({ toast }) {
     try {
       const saved = JSON.parse(sessionStorage.getItem(IMPORT_STORAGE_KEY) || 'null');
       if (saved?.csvText) return saved.csvText;
-    } catch {}
+    } catch (err) { console.warn('[VinaCore]', err?.message || err); }
     return DEFAULT_CSV;
   });
   const [confirmExtreme, setConfirmExtreme] = useState(() => Boolean(location.state?.confirmExtreme));
@@ -99,7 +99,7 @@ export default function VersionDiffDetailPage({ toast }) {
     try {
       const saved = JSON.parse(sessionStorage.getItem(IMPORT_STORAGE_KEY) || 'null');
       if (saved?.importResult) return saved.importResult;
-    } catch {}
+    } catch (err) { console.warn('[VinaCore]', err?.message || err); }
     return null;
   });
   const [importing, setImporting] = useState(false);
@@ -417,7 +417,7 @@ export default function VersionDiffDetailPage({ toast }) {
       setImportResult(r);
       try {
         sessionStorage.setItem(IMPORT_STORAGE_KEY, JSON.stringify({ targetCode: importTargetCode, csvText, confirmExtreme, importResult: r }));
-      } catch {}
+      } catch (err) { console.warn('[VinaCore]', err?.message || err); }
       toast?.(`Đã import ${r.imported} dòng thành công${r.failed > 0 ? `, lỗi ${r.failed} dòng` : ''}.`, r.failed > 0 ? 'warn' : 'ok');
       if (baseCode && targetCode) {
         await runDiffWorkspace(baseCode, targetCode);

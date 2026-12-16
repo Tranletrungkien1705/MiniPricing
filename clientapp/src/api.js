@@ -59,7 +59,7 @@ export async function downloadBinary(url, fallbackFilename, options = {}) {
     try {
       const j = await res.json();
       if (j?.error) msg = j.error;
-    } catch {}
+    } catch (err) { console.warn('[VinaCore]', err?.message || err); }
     throw new Error(msg);
   }
   const blob = await res.blob();
