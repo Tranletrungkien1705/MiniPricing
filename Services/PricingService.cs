@@ -106,8 +106,8 @@ public sealed class PricingService(AppDbContext db, ITenantContext tenant) : IPr
 
     public async Task<object> ListAsync()
     {
-        var lists = await db.PriceLists.Where(x => x.OrgId == Org).OrderByDescending(x => x.Id).ToListAsync();
-        var allItems = await db.PriceItems.Where(p => p.OrgId == Org).ToListAsync();
+        var lists = await db.PriceLists.AsNoTracking().Where(x => x.OrgId == Org).OrderByDescending(x => x.Id).ToListAsync();
+        var allItems = await db.PriceItems.AsNoTracking().Where(p => p.OrgId == Org).ToListAsync();
         var byList = allItems.GroupBy(i => i.PriceListId).ToDictionary(g => g.Key, g => g.ToList());
 
         var items = lists.Select(x =>
@@ -126,18 +126,18 @@ public sealed class PricingService(AppDbContext db, ITenantContext tenant) : IPr
 
     public async Task<object> DashboardAsync()
     {
-        var lists = await db.PriceLists.Where(x => x.OrgId == Org).OrderByDescending(x => x.Id).ToListAsync();
-        var items = await db.PriceItems.Where(x => x.OrgId == Org).ToListAsync();
-        var costs = await db.ProductCosts.Where(x => x.OrgId == Org && x.IsActive).ToListAsync();
-        var competitors = await db.CompetitorPrices.Where(x => x.OrgId == Org).ToListAsync();
-        var overrides = await db.PriceOverrideRequests.Where(x => x.OrgId == Org).ToListAsync();
-        var channels = await db.SalesChannelFees.Where(x => x.OrgId == Org && x.IsActive).ToListAsync();
-        var guardrails = await db.MarginGuardrails.Where(x => x.OrgId == Org && x.IsActive).ToListAsync();
-        var customerTiersCount = await db.CustomerTiers.CountAsync(x => x.OrgId == Org);
-        var repricingRulesCount = await db.DynamicPricingRules.CountAsync(x => x.OrgId == Org && x.IsActive);
-        var outboxPendingCount = await db.PriceSyncOutboxes.CountAsync(x => x.OrgId == Org && x.Status != "Acked");
-        var taxRulesCount = await db.TaxRules.CountAsync(x => x.OrgId == Org);
-        var promotionsCount = await db.PromotionCampaigns.CountAsync(x => x.OrgId == Org && x.IsActive);
+        var lists = await db.PriceLists.AsNoTracking().Where(x => x.OrgId == Org).OrderByDescending(x => x.Id).ToListAsync();
+        var items = await db.PriceItems.AsNoTracking().Where(x => x.OrgId == Org).ToListAsync();
+        var costs = await db.ProductCosts.AsNoTracking().Where(x => x.OrgId == Org && x.IsActive).ToListAsync();
+        var competitors = await db.CompetitorPrices.AsNoTracking().Where(x => x.OrgId == Org).ToListAsync();
+        var overrides = await db.PriceOverrideRequests.AsNoTracking().Where(x => x.OrgId == Org).ToListAsync();
+        var channels = await db.SalesChannelFees.AsNoTracking().Where(x => x.OrgId == Org && x.IsActive).ToListAsync();
+        var guardrails = await db.MarginGuardrails.AsNoTracking().Where(x => x.OrgId == Org && x.IsActive).ToListAsync();
+        var customerTiersCount = await db.CustomerTiers.AsNoTracking().CountAsync(x => x.OrgId == Org);
+        var repricingRulesCount = await db.DynamicPricingRules.AsNoTracking().CountAsync(x => x.OrgId == Org && x.IsActive);
+        var outboxPendingCount = await db.PriceSyncOutboxes.AsNoTracking().CountAsync(x => x.OrgId == Org && x.Status != "Acked");
+        var taxRulesCount = await db.TaxRules.AsNoTracking().CountAsync(x => x.OrgId == Org);
+        var promotionsCount = await db.PromotionCampaigns.AsNoTracking().CountAsync(x => x.OrgId == Org && x.IsActive);
 
         var activeListIds = lists.Where(l => l.Status == "Active").Select(l => l.Id).ToHashSet();
         var activeItems = items.Where(i => activeListIds.Contains(i.PriceListId)).ToList();
@@ -602,10 +602,10 @@ public sealed class PricingService(AppDbContext db, ITenantContext tenant) : IPr
     {
         var l = await Get(code);
         if (l is null) return null;
-        var items = await db.PriceItems.Where(x => x.OrgId == Org && x.PriceListId == l.Id)
+        var items = await db.PriceItems.AsNoTracking().Where(x => x.OrgId == Org && x.PriceListId == l.Id)
             .OrderBy(x => x.ItemCode).ThenBy(x => x.MinQty).ThenBy(x => x.Tier)
             .ToListAsync();
-        var skuMap = (await db.ProductCosts.Where(c => c.OrgId == Org).ToListAsync())
+        var skuMap = (await db.ProductCosts.AsNoTracking().Where(c => c.OrgId == Org).ToListAsync())
             .ToDictionary(c => c.ItemCode, StringComparer.OrdinalIgnoreCase);
 
         var rows = items.Select(x =>
@@ -669,7 +669,7 @@ public sealed class PricingService(AppDbContext db, ITenantContext tenant) : IPr
         var at = DateTime.TryParse(date, out var d) ? d.Date : DateTime.Now.Date;
         qty = Math.Max(1, qty);
 
-        var allActive = await db.PriceLists
+        var allActive = await db.PriceLists.AsNoTracking()
             .Where(x => x.OrgId == Org && x.Status == "Active")
             .OrderByDescending(x => x.Priority)
             .ThenByDescending(x => x.EffectiveFrom)
@@ -686,7 +686,7 @@ public sealed class PricingService(AppDbContext db, ITenantContext tenant) : IPr
 
         foreach (var l in lists)
         {
-            var listItems = await db.PriceItems
+            var listItems = await db.PriceItems.AsNoTracking()
                 .Where(x => x.OrgId == Org && x.PriceListId == l.Id && x.ItemCode == item
                     && x.Tier != "Floor-Guardrail")
                 .ToListAsync();
@@ -760,14 +760,14 @@ public sealed class PricingService(AppDbContext db, ITenantContext tenant) : IPr
         var ch = await db.SalesChannelFees.FirstOrDefaultAsync(x => x.OrgId == Org && x.ChannelCode == channelCode)
               ?? await db.SalesChannelFees.FirstOrDefaultAsync(x => x.OrgId == Org && x.ChannelCode == "SHOWROOM");
         var tierObj = await db.CustomerTiers.FirstOrDefaultAsync(x => x.OrgId == Org && x.TierCode == tierCode);
-        var bracket = (await db.VolumeBrackets.Where(x => x.OrgId == Org && x.IsActive).ToListAsync())
+        var bracket = (await db.VolumeBrackets.AsNoTracking().Where(x => x.OrgId == Org && x.IsActive).ToListAsync())
             .Where(b => b.MinQty <= qty && (b.MaxQty == null || b.MaxQty >= qty)
                         && (string.IsNullOrEmpty(b.ChannelCode) || string.Equals(b.ChannelCode, channelCode, StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(b => b.MinQty)
             .FirstOrDefault();
 
         // Resolve base price from Active price list
-        var resolvedDefault = await db.PriceItems
+        var resolvedDefault = await db.PriceItems.AsNoTracking()
             .Join(db.PriceLists.Where(l => l.OrgId == Org && l.Status == "Active"),
                   pi => pi.PriceListId, pl => pl.Id, (pi, pl) => new { pi, pl })
             .Where(x => x.pi.OrgId == Org && x.pi.ItemCode == itemCode)
@@ -1020,7 +1020,7 @@ public sealed class PricingService(AppDbContext db, ITenantContext tenant) : IPr
 
     private async Task<MarginGuardrail?> ResolveGuardrailAsync(string? categoryCode, string? channelCode, string? itemCode)
     {
-        var rules = await db.MarginGuardrails.Where(x => x.OrgId == Org && x.IsActive).ToListAsync();
+        var rules = await db.MarginGuardrails.AsNoTracking().Where(x => x.OrgId == Org && x.IsActive).ToListAsync();
         return rules.FirstOrDefault(r => r.ScopeType == "SKU" && string.Equals(r.ScopeValue, itemCode, StringComparison.OrdinalIgnoreCase))
             ?? rules.FirstOrDefault(r => r.ScopeType == "Channel" && string.Equals(r.ScopeValue, channelCode, StringComparison.OrdinalIgnoreCase))
             ?? rules.FirstOrDefault(r => r.ScopeType == "Category" && string.Equals(r.ScopeValue, categoryCode, StringComparison.OrdinalIgnoreCase))
@@ -1030,7 +1030,7 @@ public sealed class PricingService(AppDbContext db, ITenantContext tenant) : IPr
 
     private async Task<decimal?> ResolveActiveUnitPriceAsync(string itemCode, string tier)
     {
-        var activeIds = await db.PriceLists.Where(l => l.OrgId == Org && l.Status == "Active").Select(l => l.Id).ToListAsync();
+        var activeIds = await db.PriceLists.AsNoTracking().Where(l => l.OrgId == Org && l.Status == "Active").Select(l => l.Id).ToListAsync();
         if (activeIds.Count == 0) return null;
         return await db.PriceItems
             .Where(i => i.OrgId == Org && activeIds.Contains(i.PriceListId) && i.ItemCode == itemCode && i.Tier == tier)

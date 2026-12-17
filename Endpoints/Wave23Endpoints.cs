@@ -45,7 +45,7 @@ public static class Wave23Endpoints
             decimal basePrice = dto.BasePriceVnd ?? 0m;
             if (basePrice <= 0m)
             {
-                var activeIds = await db.PriceLists.Where(l => l.OrgId == tc.OrgId && l.Status == "Active").Select(l => l.Id).ToListAsync();
+                var activeIds = await db.PriceLists.AsNoTracking().Where(l => l.OrgId == tc.OrgId && l.Status == "Active").Select(l => l.Id).ToListAsync();
                 basePrice = await db.PriceItems
                     .Where(i => i.OrgId == tc.OrgId && activeIds.Contains(i.PriceListId) && i.ItemCode == itemCode && i.Tier != "Floor-Guardrail")
                     .OrderBy(i => i.MinQty)
@@ -113,7 +113,7 @@ public static class Wave23Endpoints
 
         app.MapGet("/api/v2/simulator/scenarios", async (string? search, int page, int pageSize, AppDbContext db, ITenantContext tc) =>
         {
-            var all = await db.PriceScenarios.Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.CreatedAt).ToListAsync();
+            var all = await db.PriceScenarios.AsNoTracking().Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.CreatedAt).ToListAsync();
             if (!string.IsNullOrWhiteSpace(search))
             {
                 var s = search.Trim();
@@ -197,7 +197,7 @@ public static class Wave23Endpoints
 
         app.MapGet("/api/v2/simulator/scenarios/export.xlsx", async (AppDbContext db, ITenantContext tc, ExportService exp) =>
         {
-            var rows = (await db.PriceScenarios.Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.CreatedAt).ToListAsync())
+            var rows = (await db.PriceScenarios.AsNoTracking().Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.CreatedAt).ToListAsync())
                 .Select(s => new[] { s.ScenarioCode, s.ScenarioName, s.ItemCode, s.ChannelCode, $"{s.BasePriceVnd:N0}", $"{s.SimulatedPriceVnd:N0}", s.ProjectedVolume.ToString("N0"), $"{s.ProjectedGrossProfitVnd:N0}", $"{s.NetMarginPct:0.0}%", s.GuardrailVerdict }).ToList();
             var bytes = exp.BuildGenericExcel("KichBanMoPhong", new[] { "Mã KB", "Tên kịch bản", "SKU", "Kênh", "Giá gốc", "Giá mô phỏng", "SL dự kiến", "LN gộp dự kiến", "Biên LN%", "Guardrail" }, rows);
             return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"minipricing-scenarios-{DateTime.Now:yyyyMMdd}.xlsx");
@@ -205,7 +205,7 @@ public static class Wave23Endpoints
 
         app.MapGet("/api/v2/simulator/scenarios/export.pdf", async (AppDbContext db, ITenantContext tc, ExportService exp) =>
         {
-            var list = await db.PriceScenarios.Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.CreatedAt).ToListAsync();
+            var list = await db.PriceScenarios.AsNoTracking().Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.CreatedAt).ToListAsync();
             var cols = new (string, double, bool)[] { ("Mã KB", 1.2, false), ("Tên kịch bản", 2.4, false), ("SKU", 1.4, false), ("Kênh", 0.9, false), ("Giá mô phỏng", 1.2, true), ("SL", 0.7, true), ("LN dự kiến", 1.3, true), ("Biên%", 0.8, true), ("Guard", 0.8, false) };
             var rows = list.Select(s => new[] { s.ScenarioCode, s.ScenarioName, s.ItemCode, s.ChannelCode, $"{s.SimulatedPriceVnd:N0}đ", s.ProjectedVolume.ToString("N0"), $"{s.ProjectedGrossProfitVnd:N0}đ", $"{s.NetMarginPct:0.0}%", s.GuardrailVerdict }).ToList();
             var bytes = exp.BuildGenericPdf("DANH SÁCH KỊCH BẢN MÔ PHỎNG GIÁ & CO GIÃN CẦU", $"Tổng hợp {list.Count} kịch bản mô phỏng", cols, rows);
@@ -217,7 +217,7 @@ public static class Wave23Endpoints
         // =====================================================================
         app.MapGet("/api/v2/repricing/rules", async (string? search, int page, int pageSize, AppDbContext db, ITenantContext tc) =>
         {
-            var all = await db.DynamicPricingRules.Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.Priority).ToListAsync();
+            var all = await db.DynamicPricingRules.AsNoTracking().Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.Priority).ToListAsync();
             if (!string.IsNullOrWhiteSpace(search))
             {
                 var s = search.Trim();
@@ -428,7 +428,7 @@ public static class Wave23Endpoints
 
         app.MapGet("/api/v2/repricing/outbox", async (int page, int pageSize, AppDbContext db, ITenantContext tc) =>
         {
-            var all = await db.PriceSyncOutboxes.Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.CreatedAt).ToListAsync();
+            var all = await db.PriceSyncOutboxes.AsNoTracking().Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.CreatedAt).ToListAsync();
             var ps = pageSize is 15 or 25 or 50 ? pageSize : 15;
             var p = Math.Clamp(page == 0 ? 1 : page, 1, Math.Max(1, (int)Math.Ceiling(all.Count / (double)ps)));
             return Results.Ok(new { page = p, pageSize = ps, totalCount = all.Count, totalPages = Math.Max(1, (int)Math.Ceiling(all.Count / (double)ps)), items = all.Skip((p - 1) * ps).Take(ps).ToList() });
@@ -446,7 +446,7 @@ public static class Wave23Endpoints
 
         app.MapGet("/api/v2/repricing/export.xlsx", async (AppDbContext db, ITenantContext tc, ExportService exp) =>
         {
-            var rules = await db.DynamicPricingRules.Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.Priority).ToListAsync();
+            var rules = await db.DynamicPricingRules.AsNoTracking().Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.Priority).ToListAsync();
             var rows = rules.Select(r => new[] { r.RuleCode, r.RuleName, r.TargetChannelCode, r.FormulaType, $"{r.FormulaParamPct:0.0}% / {r.FormulaFixedVnd:N0}đ", r.RoundingRuleCode, $"{r.MaxDailyChangePct:0.0}%", r.MinFloorRespect ? "Bắt buộc" : "Tắt", r.HitCount.ToString(), r.IsActive ? "Active" : "Paused" }).ToList();
             var bytes = exp.BuildGenericExcel("DynamicRepricing", new[] { "Mã Rule", "Tên Rule", "Kênh", "Công thức", "Tham số", "Làm tròn", "Trần biến động/ngày", "Bảo vệ Floor", "Lượt kích hoạt", "Trạng thái" }, rows);
             return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"minipricing-repricing-{DateTime.Now:yyyyMMdd}.xlsx");
@@ -454,7 +454,7 @@ public static class Wave23Endpoints
 
         app.MapGet("/api/v2/repricing/export.pdf", async (AppDbContext db, ITenantContext tc, ExportService exp) =>
         {
-            var rules = await db.DynamicPricingRules.Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.Priority).ToListAsync();
+            var rules = await db.DynamicPricingRules.AsNoTracking().Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.Priority).ToListAsync();
             var cols = new (string, double, bool)[] { ("Mã Rule", 1.3, false), ("Tên quy tắc", 2.4, false), ("Kênh", 0.9, false), ("Công thức", 1.2, false), ("Tham số", 1.2, false), ("Làm tròn", 1.0, false), ("Trần/ngày", 0.9, true), ("Floor", 0.8, false) };
             var rows = rules.Select(r => new[] { r.RuleCode, r.RuleName, r.TargetChannelCode, r.FormulaType, $"{r.FormulaParamPct:0.0}% / {r.FormulaFixedVnd:N0}đ", r.RoundingRuleCode, $"{r.MaxDailyChangePct:0.0}%", r.MinFloorRespect ? "Bảo vệ" : "Không" }).ToList();
             var bytes = exp.BuildGenericPdf("QUY TẮC TÁI ĐỊNH GIÁ TỰ ĐỘNG & CẦU CHÌ BẢO VỆ", $"Tổng hợp {rules.Count} Dynamic Repricing Rules", cols, rows);
@@ -472,8 +472,8 @@ public static class Wave23Endpoints
             var tList = await db.PriceLists.FirstOrDefaultAsync(x => x.OrgId == tc.OrgId && x.Code == tCode);
             if (bList == null || tList == null) return Results.NotFound(new { error = "Không tìm thấy bảng giá gốc hoặc bảng giá đích để so sánh." });
 
-            var bItems = await db.PriceItems.Where(x => x.OrgId == tc.OrgId && x.PriceListId == bList.Id && x.Tier != "Floor-Guardrail").ToListAsync();
-            var tItems = await db.PriceItems.Where(x => x.OrgId == tc.OrgId && x.PriceListId == tList.Id && x.Tier != "Floor-Guardrail").ToListAsync();
+            var bItems = await db.PriceItems.AsNoTracking().Where(x => x.OrgId == tc.OrgId && x.PriceListId == bList.Id && x.Tier != "Floor-Guardrail").ToListAsync();
+            var tItems = await db.PriceItems.AsNoTracking().Where(x => x.OrgId == tc.OrgId && x.PriceListId == tList.Id && x.Tier != "Floor-Guardrail").ToListAsync();
 
             var keys = bItems.Select(x => (x.ItemCode, x.Tier)).Concat(tItems.Select(x => (x.ItemCode, x.Tier))).Distinct().OrderBy(k => k.ItemCode).ThenBy(k => k.Tier);
             var rows = new List<object>();
@@ -507,8 +507,8 @@ public static class Wave23Endpoints
             var bList = await db.PriceLists.FirstOrDefaultAsync(x => x.OrgId == tc.OrgId && x.Code == baseCode.Trim().ToUpperInvariant());
             var tList = await db.PriceLists.FirstOrDefaultAsync(x => x.OrgId == tc.OrgId && x.Code == targetCode.Trim().ToUpperInvariant());
             if (bList == null || tList == null) return Results.NotFound();
-            var bItems = await db.PriceItems.Where(x => x.OrgId == tc.OrgId && x.PriceListId == bList.Id && x.Tier != "Floor-Guardrail").ToListAsync();
-            var tItems = await db.PriceItems.Where(x => x.OrgId == tc.OrgId && x.PriceListId == tList.Id && x.Tier != "Floor-Guardrail").ToListAsync();
+            var bItems = await db.PriceItems.AsNoTracking().Where(x => x.OrgId == tc.OrgId && x.PriceListId == bList.Id && x.Tier != "Floor-Guardrail").ToListAsync();
+            var tItems = await db.PriceItems.AsNoTracking().Where(x => x.OrgId == tc.OrgId && x.PriceListId == tList.Id && x.Tier != "Floor-Guardrail").ToListAsync();
             var keys = bItems.Select(x => (x.ItemCode, x.Tier)).Concat(tItems.Select(x => (x.ItemCode, x.Tier))).Distinct().OrderBy(k => k.ItemCode).ThenBy(k => k.Tier);
             var rows = keys.Select(k =>
             {
@@ -526,8 +526,8 @@ public static class Wave23Endpoints
             var bList = await db.PriceLists.FirstOrDefaultAsync(x => x.OrgId == tc.OrgId && x.Code == baseCode.Trim().ToUpperInvariant());
             var tList = await db.PriceLists.FirstOrDefaultAsync(x => x.OrgId == tc.OrgId && x.Code == targetCode.Trim().ToUpperInvariant());
             if (bList == null || tList == null) return Results.NotFound();
-            var bItems = await db.PriceItems.Where(x => x.OrgId == tc.OrgId && x.PriceListId == bList.Id && x.Tier != "Floor-Guardrail").ToListAsync();
-            var tItems = await db.PriceItems.Where(x => x.OrgId == tc.OrgId && x.PriceListId == tList.Id && x.Tier != "Floor-Guardrail").ToListAsync();
+            var bItems = await db.PriceItems.AsNoTracking().Where(x => x.OrgId == tc.OrgId && x.PriceListId == bList.Id && x.Tier != "Floor-Guardrail").ToListAsync();
+            var tItems = await db.PriceItems.AsNoTracking().Where(x => x.OrgId == tc.OrgId && x.PriceListId == tList.Id && x.Tier != "Floor-Guardrail").ToListAsync();
             var keys = bItems.Select(x => (x.ItemCode, x.Tier)).Concat(tItems.Select(x => (x.ItemCode, x.Tier))).Distinct().OrderBy(k => k.ItemCode).ThenBy(k => k.Tier);
             var cols = new (string, double, bool)[] { ("SKU", 1.8, false), ("Tier", 1.3, false), (bList.Code, 1.3, true), (tList.Code, 1.3, true), ("Delta %", 1.0, true), ("Guardrail", 1.1, false) };
             var rows = keys.Select(k =>
@@ -584,7 +584,7 @@ public static class Wave23Endpoints
         // =====================================================================
         app.MapGet("/api/v2/approval-matrix", async (AppDbContext db, ITenantContext tc) =>
         {
-            var list = await db.ApprovalMatrixRules.Where(x => x.OrgId == tc.OrgId).ToListAsync();
+            var list = await db.ApprovalMatrixRules.AsNoTracking().Where(x => x.OrgId == tc.OrgId).ToListAsync();
             return Results.Ok(list.OrderBy(x => x.MinMarginPct).ToList());
         }).RequireAuthorization();
 
@@ -666,7 +666,7 @@ public static class Wave23Endpoints
 
         app.MapGet("/api/v2/overrides/export.xlsx", async (AppDbContext db, ITenantContext tc, ExportService exp) =>
         {
-            var list = await db.PriceOverrideRequests.Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.CreatedAt).ToListAsync();
+            var list = await db.PriceOverrideRequests.AsNoTracking().Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.CreatedAt).ToListAsync();
             var rows = list.Select(o => new[] { o.OverrideCode, o.CustomerName, o.ItemCode, o.Qty.ToString(), $"{o.StandardPriceVnd:N0}", $"{o.RequestedPriceVnd:N0}", $"{o.ProjectedNetMarginPct:0.0}%", o.BreachSeverity, o.Status, o.OverrideToken ?? "-" }).ToList();
             var bytes = exp.BuildGenericExcel("DealDeskOverrides", new[] { "Mã Deal", "Khách hàng", "SKU", "SL", "Giá chuẩn", "Giá xin duyệt", "Biên%", "Mức độ", "Trạng thái", "Token" }, rows);
             return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"minipricing-dealdesk-{DateTime.Now:yyyyMMdd}.xlsx");
@@ -674,7 +674,7 @@ public static class Wave23Endpoints
 
         app.MapGet("/api/v2/overrides/export.pdf", async (AppDbContext db, ITenantContext tc, ExportService exp) =>
         {
-            var list = await db.PriceOverrideRequests.Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.CreatedAt).ToListAsync();
+            var list = await db.PriceOverrideRequests.AsNoTracking().Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.CreatedAt).ToListAsync();
             var cols = new (string, double, bool)[] { ("Mã Deal", 1.2, false), ("Khách hàng", 2.1, false), ("SKU", 1.3, false), ("SL", 0.5, true), ("Giá chuẩn", 1.1, true), ("Giá duyệt", 1.1, true), ("Biên%", 0.8, true), ("Trạng thái", 1.1, false), ("Token", 1.2, false) };
             var rows = list.Select(o => new[] { o.OverrideCode, o.CustomerName, o.ItemCode, o.Qty.ToString(), $"{o.StandardPriceVnd:N0}", $"{o.RequestedPriceVnd:N0}", $"{o.ProjectedNetMarginPct:0.0}%", o.Status, o.OverrideToken ?? "-" }).ToList();
             var bytes = exp.BuildGenericPdf("DANH SÁCH ĐỀ NGHỊ NGOẠI LỆ GIÁ (DEAL DESK & SLA)", $"Tổng hợp {list.Count} hồ sơ Deal Desk", cols, rows);

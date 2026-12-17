@@ -25,9 +25,10 @@ public sealed class ExportService
             {
                 GlobalFontSettings.FontResolver = new SystemTrueTypeFontResolver();
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
                 // Font resolver already locked by host/VinaCore.Core
+                Console.Error.WriteLine($"[MiniPricing] ExportService.EnsureFontResolver: {ex.Message}");
             }
             _fontResolved = true;
         }
@@ -38,25 +39,25 @@ public sealed class ExportService
         var orgName = await db.Orgs.Where(o => o.Id == orgId).Select(o => o.Name).FirstOrDefaultAsync()
             ?? "Doanh nghiệp";
 
-        var lists = await db.PriceLists
+        var lists = await db.PriceLists.AsNoTracking()
             .Where(l => l.OrgId == orgId)
             .OrderByDescending(l => l.Status == "Active")
             .ThenByDescending(l => l.EffectiveFrom)
             .ToListAsync();
 
-        var items = await db.PriceItems
+        var items = await db.PriceItems.AsNoTracking()
             .Where(i => i.OrgId == orgId && i.Tier != "Floor-Guardrail")
             .OrderBy(i => i.PriceListId)
             .ThenBy(i => i.ItemCode)
             .ThenBy(i => i.Tier)
             .ToListAsync();
 
-        var costs = await db.ProductCosts.Where(c => c.OrgId == orgId).OrderBy(c => c.ItemCode).ToListAsync();
-        var channels = await db.SalesChannelFees.Where(c => c.OrgId == orgId).OrderBy(c => c.ChannelCode).ToListAsync();
-        var competitors = await db.CompetitorPrices.Where(c => c.OrgId == orgId).OrderByDescending(c => c.CapturedAt).ToListAsync();
-        var audits = await db.PriceAuditLogs.Where(a => a.OrgId == orgId).OrderByDescending(a => a.CreatedAt).Take(200).ToListAsync();
-        var guardrails = await db.MarginGuardrails.Where(g => g.OrgId == orgId).OrderBy(g => g.RuleCode).ToListAsync();
-        var tiers = await db.CustomerTiers.Where(t => t.OrgId == orgId).OrderByDescending(t => t.Priority).ToListAsync();
+        var costs = await db.ProductCosts.AsNoTracking().Where(c => c.OrgId == orgId).OrderBy(c => c.ItemCode).ToListAsync();
+        var channels = await db.SalesChannelFees.AsNoTracking().Where(c => c.OrgId == orgId).OrderBy(c => c.ChannelCode).ToListAsync();
+        var competitors = await db.CompetitorPrices.AsNoTracking().Where(c => c.OrgId == orgId).OrderByDescending(c => c.CapturedAt).ToListAsync();
+        var audits = await db.PriceAuditLogs.AsNoTracking().Where(a => a.OrgId == orgId).OrderByDescending(a => a.CreatedAt).Take(200).ToListAsync();
+        var guardrails = await db.MarginGuardrails.AsNoTracking().Where(g => g.OrgId == orgId).OrderBy(g => g.RuleCode).ToListAsync();
+        var tiers = await db.CustomerTiers.AsNoTracking().Where(t => t.OrgId == orgId).OrderByDescending(t => t.Priority).ToListAsync();
 
         var listById = lists.ToDictionary(l => l.Id);
         var defaultByListAndSku = items
@@ -264,20 +265,20 @@ public sealed class ExportService
         var orgName = await db.Orgs.Where(o => o.Id == orgId).Select(o => o.Name).FirstOrDefaultAsync()
             ?? "Doanh nghiệp";
 
-        var lists = await db.PriceLists
+        var lists = await db.PriceLists.AsNoTracking()
             .Where(l => l.OrgId == orgId)
             .OrderByDescending(l => l.Status == "Active")
             .ThenByDescending(l => l.EffectiveFrom)
             .ToListAsync();
 
-        var items = await db.PriceItems
+        var items = await db.PriceItems.AsNoTracking()
             .Where(i => i.OrgId == orgId && i.Tier != "Floor-Guardrail")
             .OrderBy(i => i.ItemCode)
             .ThenBy(i => i.Tier)
             .ToListAsync();
 
-        var channels = await db.SalesChannelFees.Where(c => c.OrgId == orgId).OrderBy(c => c.ChannelCode).ToListAsync();
-        var competitors = await db.CompetitorPrices.Where(c => c.OrgId == orgId).OrderByDescending(c => c.CapturedAt).Take(12).ToListAsync();
+        var channels = await db.SalesChannelFees.AsNoTracking().Where(c => c.OrgId == orgId).OrderBy(c => c.ChannelCode).ToListAsync();
+        var competitors = await db.CompetitorPrices.AsNoTracking().Where(c => c.OrgId == orgId).OrderByDescending(c => c.CapturedAt).Take(12).ToListAsync();
         var activeList = lists.FirstOrDefault(l => l.Status == "Active") ?? lists.FirstOrDefault();
         var skuRows = BuildSkuMatrix(lists, items);
 

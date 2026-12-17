@@ -23,7 +23,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
     // ===== 1. SKU Catalog & Product Costs =====
     public async Task<PagedResult<ProductCost>> ListProductCostsAsync(string? search, string? category, int page = 1, int pageSize = 15)
     {
-        var q = db.ProductCosts.Where(x => x.OrgId == Org);
+        var q = db.ProductCosts.AsNoTracking().Where(x => x.OrgId == Org);
         if (!string.IsNullOrWhiteSpace(category))
             q = q.Where(x => x.CategoryCode == category.Trim().ToUpperInvariant());
         var all = await q.OrderBy(x => x.ItemCode).ToListAsync();
@@ -97,7 +97,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
     // ===== 2. Customer Tiers & Volume Brackets =====
     public async Task<PagedResult<CustomerTier>> ListCustomerTiersAsync(string? search, int page = 1, int pageSize = 15)
     {
-        var all = await db.CustomerTiers.Where(x => x.OrgId == Org).OrderByDescending(x => x.Priority).ThenBy(x => x.TierCode).ToListAsync();
+        var all = await db.CustomerTiers.AsNoTracking().Where(x => x.OrgId == Org).OrderByDescending(x => x.Priority).ThenBy(x => x.TierCode).ToListAsync();
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim();
@@ -149,7 +149,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
 
     public async Task<PagedResult<VolumeBracket>> ListVolumeBracketsAsync(string? search, int page = 1, int pageSize = 15)
     {
-        var all = await db.VolumeBrackets.Where(x => x.OrgId == Org).OrderBy(x => x.MinQty).ToListAsync();
+        var all = await db.VolumeBrackets.AsNoTracking().Where(x => x.OrgId == Org).OrderBy(x => x.MinQty).ToListAsync();
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim();
@@ -201,7 +201,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
     // ===== 3. Sales Channels & Fee Rules =====
     public async Task<PagedResult<SalesChannelFee>> ListChannelFeesAsync(string? search, int page = 1, int pageSize = 15)
     {
-        var all = await db.SalesChannelFees.Where(x => x.OrgId == Org).OrderBy(x => x.ChannelCode).ToListAsync();
+        var all = await db.SalesChannelFees.AsNoTracking().Where(x => x.OrgId == Org).OrderBy(x => x.ChannelCode).ToListAsync();
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim();
@@ -258,7 +258,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
     // ===== 4. Margin Guardrails =====
     public async Task<PagedResult<MarginGuardrail>> ListGuardrailsAsync(string? search, int page = 1, int pageSize = 15)
     {
-        var all = await db.MarginGuardrails.Where(x => x.OrgId == Org).OrderBy(x => x.RuleCode).ToListAsync();
+        var all = await db.MarginGuardrails.AsNoTracking().Where(x => x.OrgId == Org).OrderBy(x => x.RuleCode).ToListAsync();
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim();
@@ -313,7 +313,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
     // ===== 5. Tax Rules & Promotions =====
     public async Task<PagedResult<TaxRule>> ListTaxRulesAsync(string? search, int page = 1, int pageSize = 15)
     {
-        var all = (await db.TaxRules.Where(x => x.OrgId == Org).ToListAsync())
+        var all = (await db.TaxRules.AsNoTracking().Where(x => x.OrgId == Org).ToListAsync())
             .OrderByDescending(x => x.VatRatePct)
             .ToList();
         if (!string.IsNullOrWhiteSpace(search))
@@ -364,7 +364,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
 
     public async Task<PagedResult<PromotionCampaign>> ListPromotionsAsync(string? search, int page = 1, int pageSize = 15)
     {
-        var all = await db.PromotionCampaigns.Where(x => x.OrgId == Org).OrderByDescending(x => x.StartAt).ToListAsync();
+        var all = await db.PromotionCampaigns.AsNoTracking().Where(x => x.OrgId == Org).OrderByDescending(x => x.StartAt).ToListAsync();
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim();
@@ -425,7 +425,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
     // ===== 6. Competitor Benchmark & Price-War Alert Queue =====
     public async Task<object> ListCompetitorsAsync(string? search, string? alertStatus, string? channel, int page = 1, int pageSize = 15)
     {
-        var all = await db.CompetitorPrices.Where(x => x.OrgId == Org).OrderByDescending(x => x.CapturedAt).ToListAsync();
+        var all = await db.CompetitorPrices.AsNoTracking().Where(x => x.OrgId == Org).OrderByDescending(x => x.CapturedAt).ToListAsync();
         var alertQueue = all.Where(x => x.AlertStatus is "PriceWarAlert" or "CompetitorDumping").ToList();
 
         if (!string.IsNullOrWhiteSpace(alertStatus))
@@ -556,7 +556,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
     // ===== 7. Deal Desk Override Queue =====
     public async Task<PagedResult<PriceOverrideRequest>> ListOverridesAsync(string? status, int page = 1, int pageSize = 15)
     {
-        var all = await db.PriceOverrideRequests.Where(x => x.OrgId == Org).OrderByDescending(x => x.CreatedAt).ToListAsync();
+        var all = await db.PriceOverrideRequests.AsNoTracking().Where(x => x.OrgId == Org).OrderByDescending(x => x.CreatedAt).ToListAsync();
         if (!string.IsNullOrWhiteSpace(status))
             all = all.Where(x => string.Equals(x.Status, status, StringComparison.OrdinalIgnoreCase)).ToList();
         return Paginate(all, page, pageSize);
@@ -626,7 +626,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
     // ===== 8. Organizations =====
     public async Task<PagedResult<object>> ListOrgsAsync(string? search, int page = 1, int pageSize = 15)
     {
-        var all = await db.Orgs.OrderBy(x => x.CreatedAt).ToListAsync();
+        var all = await db.Orgs.AsNoTracking().OrderBy(x => x.CreatedAt).ToListAsync();
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim();
@@ -647,18 +647,18 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
     // ===== 9. BI Reports =====
     public async Task<object> GetBiReportsAsync()
     {
-        var activeIds = await db.PriceLists.Where(l => l.OrgId == Org && l.Status == "Active").Select(l => l.Id).ToListAsync();
-        var activeItems = await db.PriceItems
+        var activeIds = await db.PriceLists.AsNoTracking().Where(l => l.OrgId == Org && l.Status == "Active").Select(l => l.Id).ToListAsync();
+        var activeItems = await db.PriceItems.AsNoTracking()
             .Where(i => i.OrgId == Org && activeIds.Contains(i.PriceListId) && i.Tier != "Floor-Guardrail")
             .ToListAsync();
-        var allItems = await db.PriceItems
+        var allItems = await db.PriceItems.AsNoTracking()
             .Where(i => i.OrgId == Org && i.Tier != "Floor-Guardrail")
             .ToListAsync();
-        var costs = (await db.ProductCosts.Where(c => c.OrgId == Org).ToListAsync())
+        var costs = (await db.ProductCosts.AsNoTracking().Where(c => c.OrgId == Org).ToListAsync())
             .ToDictionary(c => c.ItemCode, StringComparer.OrdinalIgnoreCase);
-        var channels = await db.SalesChannelFees.Where(c => c.OrgId == Org && c.IsActive).ToListAsync();
-        var competitors = await db.CompetitorPrices.Where(c => c.OrgId == Org).ToListAsync();
-        var audits = await db.PriceAuditLogs.Where(a => a.OrgId == Org).OrderByDescending(a => a.CreatedAt).Take(100).ToListAsync();
+        var channels = await db.SalesChannelFees.AsNoTracking().Where(c => c.OrgId == Org && c.IsActive).ToListAsync();
+        var competitors = await db.CompetitorPrices.AsNoTracking().Where(c => c.OrgId == Org).ToListAsync();
+        var audits = await db.PriceAuditLogs.AsNoTracking().Where(a => a.OrgId == Org).OrderByDescending(a => a.CreatedAt).Take(100).ToListAsync();
 
         // 1. Margin Distribution by Tier
         var marginByTier = activeItems
@@ -763,7 +763,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
 
     public async Task<PagedResult<PriceAuditLog>> ListAuditLogsAsync(string? search, int page = 1, int pageSize = 15)
     {
-        var all = await db.PriceAuditLogs.Where(x => x.OrgId == Org).OrderByDescending(x => x.CreatedAt).ToListAsync();
+        var all = await db.PriceAuditLogs.AsNoTracking().Where(x => x.OrgId == Org).OrderByDescending(x => x.CreatedAt).ToListAsync();
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim();
