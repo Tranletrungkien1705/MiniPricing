@@ -464,8 +464,8 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
         var effectiveComp = Math.Max(1m, dto.ObservedListPriceVnd + dto.ShippingFeeVnd - dto.ShopVoucherVnd);
 
         // Lookup active price & floor price
-        var activeIds = await db.PriceLists.Where(l => l.OrgId == Org && l.Status == "Active").Select(l => l.Id).ToListAsync();
-        var ourItems = await db.PriceItems.Where(p => p.OrgId == Org && activeIds.Contains(p.PriceListId) && p.ItemCode == itemCode).ToListAsync();
+        var activeIds = await db.PriceLists.AsNoTracking().Where(l => l.OrgId == Org && l.Status == "Active").Select(l => l.Id).ToListAsync();
+        var ourItems = await db.PriceItems.AsNoTracking().Where(p => p.OrgId == Org && activeIds.Contains(p.PriceListId) && p.ItemCode == itemCode).ToListAsync();
         var ourPrice = dto.OurActivePriceVnd > 0 ? dto.OurActivePriceVnd
             : ourItems.FirstOrDefault(p => p.Tier.Contains(channel, StringComparison.OrdinalIgnoreCase))?.Price
             ?? ourItems.FirstOrDefault()?.Price

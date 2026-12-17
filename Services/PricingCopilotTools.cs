@@ -340,6 +340,7 @@ public sealed class ListCompetitorDumpingAlertsTool(IServiceScopeFactory scopeFa
 
         var alerts = (await query
             .Where(c => c.AlertStatus == "CompetitorDumping" || c.AlertStatus == "PriceWarAlert" || c.CircuitBreakerTriggered)
+            .AsNoTracking()
             .ToListAsync(ct))
             .OrderByDescending(c => c.CircuitBreakerTriggered)
             .ThenByDescending(c => c.PriceGapPct)
@@ -348,7 +349,7 @@ public sealed class ListCompetitorDumpingAlertsTool(IServiceScopeFactory scopeFa
 
         if (alerts.Count == 0)
         {
-            alerts = (await query.ToListAsync(ct)).OrderByDescending(c => c.PriceGapPct).Take(10).ToList();
+            alerts = (await query.AsNoTracking().ToListAsync(ct)).OrderByDescending(c => c.PriceGapPct).Take(10).ToList();
         }
 
         var rows = alerts.Select(a => (IReadOnlyList<string>)new[]

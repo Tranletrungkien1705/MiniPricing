@@ -16,43 +16,43 @@
   "rewrites": [
     {
       "source": "/api/auth/:path*",
-      "destination": "https://minipricing-ktv7.onrender.com/api/auth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minipricing.vercel.app"
+      "destination": "https://minipricing-8wsn.onrender.com/api/auth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minipricing.vercel.app"
     },
     {
       "source": "/api/:path*",
-      "destination": "https://minipricing-ktv7.onrender.com/api/:path*"
+      "destination": "https://minipricing-8wsn.onrender.com/api/:path*"
     },
     {
       "source": "/sso-signin",
-      "destination": "https://minipricing-ktv7.onrender.com/sso-signin?vcOrigin=https%3A%2F%2Fvinacore-minipricing.vercel.app"
+      "destination": "https://minipricing-8wsn.onrender.com/sso-signin?vcOrigin=https%3A%2F%2Fvinacore-minipricing.vercel.app"
     },
     {
       "source": "/sso-handoff",
-      "destination": "https://minipricing-ktv7.onrender.com/sso-handoff?vcOrigin=https%3A%2F%2Fvinacore-minipricing.vercel.app"
+      "destination": "https://minipricing-8wsn.onrender.com/sso-handoff?vcOrigin=https%3A%2F%2Fvinacore-minipricing.vercel.app"
     },
     {
       "source": "/auth/:path*",
-      "destination": "https://minipricing-ktv7.onrender.com/auth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minipricing.vercel.app"
+      "destination": "https://minipricing-8wsn.onrender.com/auth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minipricing.vercel.app"
     },
     {
       "source": "/oauth/:path*",
-      "destination": "https://minipricing-ktv7.onrender.com/oauth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minipricing.vercel.app"
+      "destination": "https://minipricing-8wsn.onrender.com/oauth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minipricing.vercel.app"
     },
     {
       "source": "/connect/:path*",
-      "destination": "https://minipricing-ktv7.onrender.com/connect/:path*"
+      "destination": "https://minipricing-8wsn.onrender.com/connect/:path*"
     },
     {
       "source": "/.well-known/:path*",
-      "destination": "https://minipricing-ktv7.onrender.com/.well-known/:path*"
+      "destination": "https://minipricing-8wsn.onrender.com/.well-known/:path*"
     },
     {
       "source": "/healthz",
-      "destination": "https://minipricing-ktv7.onrender.com/healthz"
+      "destination": "https://minipricing-8wsn.onrender.com/healthz"
     },
     {
       "source": "/hubs/:path*",
-      "destination": "https://minipricing-ktv7.onrender.com/hubs/:path*"
+      "destination": "https://minipricing-8wsn.onrender.com/hubs/:path*"
     },
     {
       "source": "/((?!assets/|api/|favicon\\.ico|robots\\.txt|manifest\\.webmanifest).*)",

@@ -272,10 +272,10 @@ public static class Wave23Endpoints
             var actor = Actor(u);
             var applyToDraft = dto?.ApplyToDraft ?? true;
             var rules = await db.DynamicPricingRules.Where(x => x.OrgId == tc.OrgId && x.IsActive).OrderByDescending(x => x.Priority).ToListAsync();
-            var competitors = await db.CompetitorPrices.Where(x => x.OrgId == tc.OrgId).ToListAsync();
-            var costs = (await db.ProductCosts.Where(x => x.OrgId == tc.OrgId).ToListAsync()).ToDictionary(x => x.ItemCode, StringComparer.OrdinalIgnoreCase);
-            var activeIds = await db.PriceLists.Where(l => l.OrgId == tc.OrgId && l.Status == "Active").Select(l => l.Id).ToListAsync();
-            var activeItems = await db.PriceItems.Where(i => i.OrgId == tc.OrgId && activeIds.Contains(i.PriceListId) && i.Tier != "Floor-Guardrail").ToListAsync();
+            var competitors = await db.CompetitorPrices.AsNoTracking().Where(x => x.OrgId == tc.OrgId).ToListAsync();
+            var costs = (await db.ProductCosts.AsNoTracking().Where(x => x.OrgId == tc.OrgId).ToListAsync()).ToDictionary(x => x.ItemCode, StringComparer.OrdinalIgnoreCase);
+            var activeIds = await db.PriceLists.AsNoTracking().Where(l => l.OrgId == tc.OrgId && l.Status == "Active").Select(l => l.Id).ToListAsync();
+            var activeItems = await db.PriceItems.AsNoTracking().Where(i => i.OrgId == tc.OrgId && activeIds.Contains(i.PriceListId) && i.Tier != "Floor-Guardrail").ToListAsync();
 
             PriceList? draftList = null;
             if (applyToDraft)

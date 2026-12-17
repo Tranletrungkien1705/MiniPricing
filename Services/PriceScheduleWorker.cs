@@ -61,6 +61,7 @@ public sealed class PriceScheduleWorker(IServiceProvider services, ILogger<Price
 
         // 2. Promote scheduled lists whose EffectiveFrom <= today
         var toPromote = await db.PriceLists
+            .AsNoTracking()
             .Where(l => l.Status == "Scheduled" && l.EffectiveFrom.Date <= today)
             .ToListAsync(ct);
 

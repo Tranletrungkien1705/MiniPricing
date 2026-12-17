@@ -568,7 +568,7 @@ public sealed class PricingService(AppDbContext db, ITenantContext tenant) : IPr
         db.PriceLists.Add(clone);
         await db.SaveChangesAsync();
 
-        var srcItems = await db.PriceItems.Where(x => x.OrgId == Org && x.PriceListId == src.Id).ToListAsync();
+        var srcItems = await db.PriceItems.AsNoTracking().Where(x => x.OrgId == Org && x.PriceListId == src.Id).ToListAsync();
         foreach (var it in srcItems)
         {
             db.PriceItems.Add(new PriceItem
@@ -929,7 +929,7 @@ public sealed class PricingService(AppDbContext db, ITenantContext tenant) : IPr
         var items = await db.PriceItems
             .Where(x => x.OrgId == Org && x.PriceListId == l.Id && x.Tier != "Floor-Guardrail")
             .ToListAsync();
-        var costs = (await db.ProductCosts.Where(x => x.OrgId == Org).ToListAsync())
+        var costs = (await db.ProductCosts.AsNoTracking().Where(x => x.OrgId == Org).ToListAsync())
             .ToDictionary(c => c.ItemCode, StringComparer.OrdinalIgnoreCase);
 
         var pass = 0;

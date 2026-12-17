@@ -79,7 +79,7 @@ function AppShell() {
               approvals: (d.pendingApprovalLists || 0) + (d.pendingOverridesCount || 0)
             });
           })
-          .catch(() => {});
+          .catch((err) => console.warn('[MiniPricing] Dashboard badge sync skipped:', err?.message || err));
       } else {
         setBadges({ alerts: 0, approvals: 0 });
       }
