@@ -593,6 +593,7 @@ export default function PriceListDetailPage({ toast }) {
                     ))}
                   </select>
                   <select className="select" value={itemForm.tier} onChange={(e) => setItemForm({ ...itemForm, tier: e.target.value })}>
+                    {tiers.length === 0 && <option value="">-- Đang tải hạng --</option>}
                     {tiers.map((t) => <option key={t.tierCode} value={t.tierCode}>{t.tierCode} — {t.tierName}</option>)}
                   </select>
                   <input className="input" type="number" min="1" value={itemForm.minQty} onChange={(e) => setItemForm({ ...itemForm, minQty: e.target.value })} placeholder="MOQ" />
@@ -720,18 +721,21 @@ export default function PriceListDetailPage({ toast }) {
                 <div className="field full">
                   <label>Sản phẩm (SKU)</label>
                   <select className="select" value={simForm.itemCode} onChange={(e) => setSimForm({ ...simForm, itemCode: e.target.value })}>
+                    {skus.length === 0 && <option value="">-- Đang tải SKU --</option>}
                     {skus.map((s) => <option key={s.itemCode} value={s.itemCode}>{s.itemCode} — {s.skuName} (Vốn: {fmtVnd(s.landedCostVnd)})</option>)}
                   </select>
                 </div>
                 <div className="field">
                   <label>Kênh bán hàng</label>
                   <select className="select" value={simForm.channelCode} onChange={(e) => setSimForm({ ...simForm, channelCode: e.target.value })}>
+                    {channels.length === 0 && <option value="">-- Đang tải kênh --</option>}
                     {channels.map((c) => <option key={c.channelCode} value={c.channelCode}>{c.channelCode} — {c.channelName}</option>)}
                   </select>
                 </div>
                 <div className="field">
                   <label>Hạng khách hàng</label>
                   <select className="select" value={simForm.customerTierCode} onChange={(e) => setSimForm({ ...simForm, customerTierCode: e.target.value })}>
+                    {tiers.length === 0 && <option value="">-- Đang tải hạng --</option>}
                     {tiers.map((t) => <option key={t.tierCode} value={t.tierCode}>{t.tierCode} — {t.tierName}</option>)}
                   </select>
                 </div>
@@ -861,6 +865,7 @@ export default function PriceListDetailPage({ toast }) {
                 </div>
                 <div className="toolbar-group">
                   <select className="select" value={baseCompareCode} onChange={(e) => setBaseCompareCode(e.target.value)}>
+                    {lists.length === 0 && <option value="">-- Đang tải bảng giá --</option>}
                     {lists.map((l) => <option key={l.code} value={l.code}>Gốc: {l.code} ({l.status})</option>)}
                   </select>
                   <span>→</span>

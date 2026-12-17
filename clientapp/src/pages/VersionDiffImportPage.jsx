@@ -165,10 +165,12 @@ export default function VersionDiffImportPage({ toast }) {
           <div className="toolbar">
             <div className="toolbar-group">
               <select className="select" value={baseCode} onChange={(e) => setBaseCode(e.target.value)}>
+                {lists.length === 0 && <option value="">-- Đang tải bảng giá gốc --</option>}
                 {lists.map((l) => <option key={l.code} value={l.code}>Gốc: {l.code} ({l.status})</option>)}
               </select>
               <span>→</span>
               <select className="select" value={targetCode} onChange={(e) => setTargetCode(e.target.value)}>
+                {lists.length === 0 && <option value="">-- Đang tải bảng giá đích --</option>}
                 {lists.map((l) => <option key={l.code} value={l.code}>Đích: {l.code} ({l.status})</option>)}
               </select>
               <button type="button" className="btn btn-sm btn-primary" disabled={diffBusy} onClick={runDiff}>
@@ -258,6 +260,7 @@ export default function VersionDiffImportPage({ toast }) {
             <div className="field">
               <label>Bảng giá Đích (Khuyên dùng trạng thái Draft)</label>
               <select className="select" value={importTargetCode} onChange={(e) => setImportTargetCode(e.target.value)}>
+                {lists.length === 0 && <option value="">-- Đang tải bảng giá Draft --</option>}
                 {lists.map((l) => (
                   <option key={l.code} value={l.code}>{l.code} — {l.name} ({l.status})</option>
                 ))}

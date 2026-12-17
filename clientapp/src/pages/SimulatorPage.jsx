@@ -298,6 +298,7 @@ export default function SimulatorPage({ toast }) {
               <div className="field full">
                 <label>Sản phẩm (SKU)</label>
                 <select className="select" value={form.itemCode} onChange={(e) => setForm({ ...form, itemCode: e.target.value })}>
+                  {skus.length === 0 && <option value="">-- Đang tải SKU --</option>}
                   {skus.map((s) => (
                     <option key={s.itemCode} value={s.itemCode}>
                       {s.itemCode} — {s.skuName} (Vốn: {fmtVnd(s.landedCostVnd)})
@@ -309,6 +310,7 @@ export default function SimulatorPage({ toast }) {
               <div className="field">
                 <label>Kênh bán hàng</label>
                 <select className="select" value={form.channelCode} onChange={(e) => setForm({ ...form, channelCode: e.target.value })}>
+                  {channels.length === 0 && <option value="">-- Đang tải kênh bán --</option>}
                   {channels.map((c) => (
                     <option key={c.channelCode} value={c.channelCode}>
                       {c.channelCode} — {c.channelName}
@@ -320,6 +322,7 @@ export default function SimulatorPage({ toast }) {
               <div className="field">
                 <label>Hạng khách hàng (Tier)</label>
                 <select className="select" value={form.customerTierCode} onChange={(e) => setForm({ ...form, customerTierCode: e.target.value })}>
+                  {tiers.length === 0 && <option value="">-- Đang tải hạng --</option>}
                   {tiers.map((t) => (
                     <option key={t.tierCode} value={t.tierCode}>
                       {t.tierCode} — {t.tierName}
@@ -456,6 +459,7 @@ export default function SimulatorPage({ toast }) {
                 <div className="field full">
                   <label>Sản phẩm (SKU)</label>
                   <select className="select" value={elForm.itemCode} onChange={(e) => setElForm({ ...elForm, itemCode: e.target.value })}>
+                    {skus.length === 0 && <option value="">-- Đang tải SKU --</option>}
                     {skus.map((s) => (
                       <option key={s.itemCode} value={s.itemCode}>{s.itemCode} — {s.skuName}</option>
                     ))}
@@ -464,6 +468,7 @@ export default function SimulatorPage({ toast }) {
                 <div className="field">
                   <label>Kênh bán</label>
                   <select className="select" value={elForm.channelCode} onChange={(e) => setElForm({ ...elForm, channelCode: e.target.value })}>
+                    {channels.length === 0 && <option value="">-- Đang tải kênh --</option>}
                     {channels.map((c) => <option key={c.channelCode} value={c.channelCode}>{c.channelCode}</option>)}
                   </select>
                 </div>

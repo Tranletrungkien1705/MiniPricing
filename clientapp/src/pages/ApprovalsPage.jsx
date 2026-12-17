@@ -472,6 +472,7 @@ export default function ApprovalsPage({ toast }) {
               <div className="field">
                 <label>SKU *</label>
                 <select className="select" value={ovForm.itemCode} onChange={(e) => setOvForm({ ...ovForm, itemCode: e.target.value })}>
+                  {skus.length === 0 && <option value="">-- Đang tải SKU --</option>}
                   {skus.map((s) => <option key={s.itemCode} value={s.itemCode}>{s.itemCode} — {s.skuName}</option>)}
                 </select>
               </div>

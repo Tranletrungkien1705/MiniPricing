@@ -192,7 +192,8 @@ function GenericMasterCrudPage({
                       value={form[f.name] ?? ''}
                       onChange={(e) => setForm({ ...form, [f.name]: e.target.value })}
                     >
-                      {f.options.map((opt) => (
+                      {(!f.options || f.options.length === 0) && <option value="">-- Chưa có tùy chọn --</option>}
+                      {(f.options || []).map((opt) => (
                         <option key={opt} value={opt}>{opt}</option>
                       ))}
                     </select>

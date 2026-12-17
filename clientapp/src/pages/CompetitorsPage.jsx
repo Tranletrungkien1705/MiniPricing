@@ -272,6 +272,7 @@ export default function CompetitorsPage({ toast }) {
               <div className="field">
                 <label>Mã SKU *</label>
                 <select className="select" value={form.itemCode} onChange={(e) => setForm({ ...form, itemCode: e.target.value })}>
+                  {skus.length === 0 && <option value="">-- Đang tải SKU --</option>}
                   {skus.map((s) => <option key={s.itemCode} value={s.itemCode}>{s.itemCode} — {s.skuName}</option>)}
                 </select>
               </div>
