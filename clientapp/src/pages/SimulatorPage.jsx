@@ -3,6 +3,13 @@ import { useSearchParams } from 'react-router-dom';
 import { apiFetch, downloadBinary, exportTablePdf, exportTableXlsx, fmtPct, fmtVnd } from '../api';
 import { useVinaPageExport } from '../vinacore-ui';
 
+function buildSimSkuSvgDataUrl(code = 'SKU', name = 'Sản phẩm') {
+  const safeCode = String(code || 'SKU').replace(/[<>&"']/g, '').slice(0, 20);
+  const safeName = String(name || safeCode).replace(/[<>&"']/g, '').slice(0, 26);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="130" viewBox="0 0 220 130"><defs><linearGradient id="smg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#059669"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs><rect width="220" height="130" rx="12" fill="url(#smg)"/><text x="16" y="34" font-family="monospace" font-size="11" font-weight="700" fill="#a7f3d0">${safeCode}</text><text x="16" y="72" font-family="sans-serif" font-size="14" font-weight="800" fill="#ffffff">${safeName}</text><text x="16" y="106" font-family="sans-serif" font-size="11" fill="#cbd5e1">MARGIN SIMULATOR</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 export default function SimulatorPage({ toast }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState(searchParams.get('tab') || 'waterfall');
@@ -269,6 +276,23 @@ export default function SimulatorPage({ toast }) {
             <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 14 }}>
               Nhập SKU, Kênh bán, Hạng khách, Số lượng MOQ, Khuyến mãi &amp; Giá vốn để tính Price Waterfall và Guardrail Pass/Block.
             </div>
+            {(() => {
+              const selSku = skus.find((x) => x.itemCode === form.itemCode);
+              return (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, padding: 10, borderRadius: 10, border: '1px solid var(--border)', background: '#f8fafc' }}>
+                  <img
+                    src={selSku?.imageUrl || buildSimSkuSvgDataUrl(form.itemCode, selSku?.skuName)}
+                    alt={selSku?.skuName || form.itemCode}
+                    style={{ width: 84, height: 52, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)', flexShrink: 0 }}
+                  />
+                  <div>
+                    <div className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--primary)' }}>{form.itemCode}</div>
+                    <div style={{ fontWeight: 700, fontSize: 13.5 }}>{selSku?.skuName || form.itemCode}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>Landed Cost: {fmtVnd(selSku?.landedCostVnd ?? result?.landedCostVnd ?? 0)} · Kênh {form.channelCode}</div>
+                  </div>
+                </div>
+              );
+            })()}
 
             <form onSubmit={runSim} className="form-grid">
               <div className="field full">

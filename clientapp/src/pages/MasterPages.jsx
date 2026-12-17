@@ -4,6 +4,30 @@ import { ModalBackdrop } from '../components/BackdropOverlay';
 import MasterTable from '../components/MasterTable';
 import { useVinaPageExport } from '../vinacore-ui';
 
+const MEDIA_SPLIT_RX = /(?:\r?\n|;\s*(?=https?:|data:|\/)|,\s*(?=https?:|data:|\/))/i;
+
+function splitMediaUrls(raw) {
+  if (!raw) return [];
+  return String(raw).split(MEDIA_SPLIT_RX).map((x) => x.trim()).filter(Boolean);
+}
+
+function buildSkuSvgDataUrl(code = 'SKU', name = 'Sản phẩm', cat = 'ECOM') {
+  const safeCode = String(code || 'SKU').replace(/[<>&"']/g, '').slice(0, 18);
+  const safeName = String(name || safeCode).replace(/[<>&"']/g, '').slice(0, 22);
+  const hex = cat === 'AUTO' ? '#0f766e' : cat === 'PARTS' ? '#0284c7' : '#059669';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100"><defs><linearGradient id="pg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${hex}"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs><rect width="160" height="100" rx="10" fill="url(#pg)"/><text x="12" y="34" font-family="monospace" font-size="11" font-weight="700" fill="#a7f3d0">${safeCode}</text><text x="12" y="64" font-family="sans-serif" font-size="12" font-weight="700" fill="#ffffff">${safeName}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+function readSkuMediaDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ''));
+    r.onerror = () => reject(new Error('Không đọc được tệp.'));
+    r.readAsDataURL(file);
+  });
+}
+
 function formatMasterCell(col, row) {
   if (col.exportValue) return col.exportValue(row);
   const val = row[col.key];
@@ -195,6 +219,32 @@ function GenericMasterCrudPage({
                   )}
                 </div>
               ))}
+              {endpoint === '/api/v2/masters/product-costs' && (
+                <div className="field full" style={{ padding: 10, borderRadius: 10, border: '1px solid var(--border)', background: '#f8fafc', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
+                  <div>
+                    <label>Ảnh sản phẩm SKU (URL / Tải tệp)</label>
+                    <input className="input" value={form.imageUrl || ''} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} placeholder="https://... hoặc data:image/..." />
+                    <input type="file" accept="image/*" style={{ marginTop: 4 }} onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setForm({ ...form, imageUrl: await readSkuMediaDataUrl(f) }); }} />
+                    <img
+                      src={splitMediaUrls(form.imageUrl || '')[0] || buildSkuSvgDataUrl(form.itemCode, form.skuName, form.categoryCode)}
+                      alt={form.skuName || form.itemCode || 'SKU'}
+                      style={{ width: '100%', maxHeight: 100, objectFit: 'cover', borderRadius: 6, marginTop: 6, border: '1px solid var(--border)' }}
+                    />
+                  </div>
+                  <div>
+                    <label>Video giới thiệu / Demo SKU</label>
+                    <input className="input" value={form.videoUrl || ''} onChange={(e) => setForm({ ...form, videoUrl: e.target.value })} placeholder="URL video MP4/WebM..." />
+                    <input type="file" accept="video/mp4,video/webm,video/*" style={{ marginTop: 4 }} onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setForm({ ...form, videoUrl: await readSkuMediaDataUrl(f) }); }} />
+                    <video controls preload="metadata" src={form.videoUrl || undefined} poster={splitMediaUrls(form.imageUrl || '')[0] || buildSkuSvgDataUrl(form.itemCode, form.skuName, form.categoryCode)} style={{ width: '100%', maxHeight: 100, borderRadius: 6, marginTop: 6, background: '#0f172a' }} />
+                  </div>
+                  <div>
+                    <label>Tài liệu Báo giá / Spec PDF</label>
+                    <input className="input" value={form.pdfUrl || ''} onChange={(e) => setForm({ ...form, pdfUrl: e.target.value })} placeholder="URL PDF..." />
+                    <input type="file" accept="application/pdf,.pdf" style={{ marginTop: 4 }} onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setForm({ ...form, pdfUrl: await readSkuMediaDataUrl(f) }); }} />
+                    {form.pdfUrl && <a href={form.pdfUrl} target="_blank" rel="noreferrer" className="btn btn-sm" style={{ marginTop: 6 }}>Mở PDF ↗</a>}
+                  </div>
+                </div>
+              )}
               <div className="field full" style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
                 <button type="button" className="btn" onClick={() => setModalOpen(false)}>Hủy</button>
                 <button type="submit" className="btn btn-primary">Lưu vào Cơ sở dữ liệu</button>
@@ -224,6 +274,22 @@ export function ProductCostsPage({ toast }) {
         vatRatePct: 10, taxCode: 'VAT10', agingDays: 0, costSourceApp: 'MiniWMS', isActive: true
       }}
       columns={[
+        {
+          key: 'thumb',
+          label: 'Ảnh SKU',
+          exportValue: (r) => r.itemCode,
+          render: (r) => (
+            <img
+              src={splitMediaUrls(r.imageUrl || '')[0] || buildSkuSvgDataUrl(r.itemCode, r.skuName, r.categoryCode)}
+              alt={r.skuName || r.itemCode}
+              style={{ width: 46, height: 30, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)', display: 'block' }}
+              onError={(e) => {
+                const fb = buildSkuSvgDataUrl(r.itemCode, r.skuName, r.categoryCode);
+                if (e.currentTarget.src !== fb) e.currentTarget.src = fb;
+              }}
+            />
+          )
+        },
         { key: 'itemCode', label: 'Mã SKU', mono: true, render: (r) => <strong>{r.itemCode}</strong> },
         { key: 'skuName', label: 'Tên hàng hóa' },
         { key: 'categoryCode', label: 'Ngành hàng', render: (r) => <span className="badge badge-info">{r.categoryCode}</span> },

@@ -74,7 +74,11 @@ export default function OverviewPage({ session, toast, refreshTick = 0 }) {
         role: 'Tài chính',
         count: dash ? dash.guardrailRulesCount : '—',
         countLabel: 'quy tắc',
-        to: '/masters/guardrails'
+        to: '/masters/guardrails',
+        passLabel: 'Soạn Bảng giá',
+        passRoute: '/pricelists',
+        failLabel: 'Rà soát Quy tắc Sàn',
+        failRoute: '/masters/guardrails'
       },
       {
         id: 'b3', stepNo: 3, phase: 'process',
@@ -93,7 +97,11 @@ export default function OverviewPage({ session, toast, refreshTick = 0 }) {
         role: 'Pricing',
         count: dash ? `${dash.avgNetMarginPct}%` : '—',
         countLabel: 'biên ròng TB',
-        to: '/simulator?tab=waterfall'
+        to: '/simulator?tab=waterfall',
+        passLabel: 'Trình duyệt L1/L2',
+        passRoute: '/approvals?tab=queue',
+        failLabel: 'Soi Diff Biến động',
+        failRoute: '/version-diff'
       },
       {
         id: 'b5', stepNo: 5, phase: 'approve',
@@ -104,7 +112,11 @@ export default function OverviewPage({ session, toast, refreshTick = 0 }) {
         countLabel: pendingApprove > 0 ? 'chờ duyệt' : 'đã duyệt',
         pendingCount: pendingApprove,
         status: pendingApprove > 0 ? 'warn' : 'ok',
-        to: '/approvals?tab=queue'
+        to: '/approvals?tab=queue',
+        passLabel: 'Bật Repricing',
+        passRoute: '/repricing?tab=rules',
+        failLabel: 'Sửa Bảng giá Nháp',
+        failRoute: '/pricelists?status=Draft'
       },
       {
         id: 'b6', stepNo: 6, phase: 'finance',
@@ -115,7 +127,11 @@ export default function OverviewPage({ session, toast, refreshTick = 0 }) {
         countLabel: dash?.outboxPendingCount ? `(${dash.outboxPendingCount} outbox)` : 'đang bật',
         pendingCount: dash?.outboxPendingCount > 0 ? dash.outboxPendingCount : undefined,
         status: dash?.outboxPendingCount > 0 ? 'warn' : 'ok',
-        to: '/repricing?tab=rules'
+        to: '/repricing?tab=rules',
+        passLabel: 'Báo cáo Waterfall',
+        passRoute: '/reports?tab=violations',
+        failLabel: 'Cảnh báo Đối thủ',
+        failRoute: '/competitors'
       },
       {
         id: 'b7', stepNo: 7, phase: 'done',
@@ -163,7 +179,10 @@ export default function OverviewPage({ session, toast, refreshTick = 0 }) {
         subtitle="Từ Giá vốn SKU & Phí Sàn → Quy tắc Sàn biên → Bảng giá MOQ → Mô phỏng What-If → Duyệt L1/L2 → Repricing Tự động → Waterfall & Cảnh báo Rò rỉ Biên."
         steps={workflowSteps}
         activeStepId={dash?.pendingApprovalLists > 0 || dash?.pendingOverridesCount > 0 ? 'b5' : dash?.floorBreachCount > 0 ? 'b7' : 'b4'}
-        onSelectStep={(step) => step?.to && navigate(step.to)}
+        onSelectStep={(step) => {
+          const target = step?.route || step?.to;
+          if (target) navigate(target);
+        }}
       />
 
       <div className="kpi-grid">
