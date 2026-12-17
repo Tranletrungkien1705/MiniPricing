@@ -637,7 +637,7 @@ export default function RepricingDetailPage({ toast }) {
           </div>
         </div>
 
-        {/* Related Outbox & Audit Trail */}
+        {/* Hàng đợi Outbox & Nhật ký theo dõi thay đổi */}
         <div className="grid-2">
           <div className="card">
             <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>Hàng đợi Outbox Đồng bộ gần đây ({allOutbox.length})</div>

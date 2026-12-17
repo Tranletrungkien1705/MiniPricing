@@ -753,9 +753,9 @@ export default function ApprovalDetailPage({ toast, session }) {
           )}
         </div>
 
-        {/* Audit Trail */}
+        {/* Nhật ký theo dõi thay đổi */}
         <div className="card">
-          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>Nhật ký Kiểm toán (Audit Trail · {auditLogs.length})</div>
+          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>Nhật ký theo dõi thay đổi ({auditLogs.length})</div>
           <div className="table-wrap">
             <table className="data-table" data-no-row-detail="true">
               <thead>
@@ -1043,9 +1043,9 @@ export default function ApprovalDetailPage({ toast, session }) {
           </div>
         </div>
 
-        {/* Audit Trail */}
+        {/* Nhật ký theo dõi thay đổi */}
         <div className="card">
-          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>Nhật ký Kiểm toán (Audit Trail · {auditLogs.length})</div>
+          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>Nhật ký theo dõi thay đổi ({auditLogs.length})</div>
           <div className="table-wrap">
             <table className="data-table" data-no-row-detail="true">
               <thead>
