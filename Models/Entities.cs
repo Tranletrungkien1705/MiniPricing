@@ -81,6 +81,9 @@ public sealed class ProductCost
     public string TaxCode { get; set; } = "VAT10";
     public int AgingDays { get; set; }
     public string CostSourceApp { get; set; } = "MiniWMS";
+    public string? ImageUrl { get; set; }
+    public string? VideoUrl { get; set; }
+    public string? PdfUrl { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public bool IsActive { get; set; } = true;
 }

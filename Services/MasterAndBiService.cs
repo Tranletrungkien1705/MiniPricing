@@ -56,6 +56,9 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
             dto.CategoryCode = string.IsNullOrWhiteSpace(dto.CategoryCode) ? "GENERAL" : dto.CategoryCode.Trim().ToUpperInvariant();
             dto.BaseUom = string.IsNullOrWhiteSpace(dto.BaseUom) ? "CAI" : dto.BaseUom.Trim().ToUpperInvariant();
             dto.LandedCostVnd = landed;
+            dto.ImageUrl = string.IsNullOrWhiteSpace(dto.ImageUrl) ? null : dto.ImageUrl.Trim();
+            dto.VideoUrl = string.IsNullOrWhiteSpace(dto.VideoUrl) ? null : dto.VideoUrl.Trim();
+            dto.PdfUrl = string.IsNullOrWhiteSpace(dto.PdfUrl) ? null : dto.PdfUrl.Trim();
             dto.UpdatedAt = DateTime.UtcNow;
             db.ProductCosts.Add(dto);
             await db.SaveChangesAsync();
@@ -76,6 +79,9 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
         existing.TaxCode = string.IsNullOrWhiteSpace(dto.TaxCode) ? existing.TaxCode : dto.TaxCode;
         existing.AgingDays = dto.AgingDays;
         existing.CostSourceApp = string.IsNullOrWhiteSpace(dto.CostSourceApp) ? existing.CostSourceApp : dto.CostSourceApp;
+        existing.ImageUrl = string.IsNullOrWhiteSpace(dto.ImageUrl) ? null : dto.ImageUrl.Trim();
+        existing.VideoUrl = string.IsNullOrWhiteSpace(dto.VideoUrl) ? null : dto.VideoUrl.Trim();
+        existing.PdfUrl = string.IsNullOrWhiteSpace(dto.PdfUrl) ? null : dto.PdfUrl.Trim();
         existing.IsActive = dto.IsActive;
         existing.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
@@ -624,9 +630,14 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
     }
 
     // ===== 8. Organizations =====
-    public async Task<PagedResult<object>> ListOrgsAsync(string? search, int page = 1, int pageSize = 15)
+    public async Task<PagedResult<object>> ListOrgsAsync(string? search, int page = 1, int pageSize = 15, bool isAdmin = false)
     {
-        var all = await db.Orgs.AsNoTracking().OrderBy(x => x.CreatedAt).ToListAsync();
+        var query = db.Orgs.AsNoTracking();
+        if (!isAdmin)
+        {
+            query = query.Where(x => x.Id == Org);
+        }
+        var all = await query.OrderBy(x => x.CreatedAt).ToListAsync();
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim();

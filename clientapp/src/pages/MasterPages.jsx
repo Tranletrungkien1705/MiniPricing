@@ -272,7 +272,8 @@ export function ProductCostsPage({ toast }) {
       defaultForm={{
         itemCode: '', skuName: '', categoryCode: 'ECOM', brand: '', baseUom: 'CAI',
         costingMethod: 'WeightedAvg', baseCostVnd: 0, inboundFreightVnd: 0, importDutyPct: 0,
-        vatRatePct: 10, taxCode: 'VAT10', agingDays: 0, costSourceApp: 'MiniWMS', isActive: true
+        vatRatePct: 10, taxCode: 'VAT10', agingDays: 0, costSourceApp: 'MiniWMS',
+        imageUrl: '', videoUrl: '', pdfUrl: '', isActive: true
       }}
       columns={[
         {

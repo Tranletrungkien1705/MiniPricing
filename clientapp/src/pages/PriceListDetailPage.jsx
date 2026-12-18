@@ -953,13 +953,13 @@ export default function PriceListDetailPage({ toast }) {
                     {(outbox.items || []).map((ob) => (
                       <tr key={ob.id}>
                         <td className="mono">#{ob.id}</td>
-                        <td><span className="badge badge-info">{ob.targetChannel || ob.channelCode || 'OMNI'}</span></td>
+                        <td><span className="badge badge-info">{ob.targetApp || ob.targetChannel || ob.channelCode || 'OMNI'}</span></td>
                         <td className="mono"><strong>{ob.itemCode || ob.priceListCode || detail.list}</strong></td>
                         <td className="num">{ob.newPriceVnd != null ? fmtVnd(ob.newPriceVnd) : '—'}</td>
-                        <td><span className={`badge ${ob.status === 'Dispatched' || ob.status === 'Synced' ? 'badge-ok' : 'badge-warn'}`}>{ob.status}</span></td>
+                        <td><span className={`badge ${ob.status === 'Acked' || ob.status === 'Dispatched' || ob.status === 'Synced' ? 'badge-ok' : 'badge-warn'}`}>{ob.status}</span></td>
                         <td>{fmtDate(ob.dispatchedAt || ob.createdAt)}</td>
                         <td>
-                          {ob.status !== 'Dispatched' && ob.status !== 'Synced' ? (
+                          {ob.status !== 'Acked' && ob.status !== 'Dispatched' && ob.status !== 'Synced' ? (
                             <button type="button" className="btn btn-sm btn-primary" onClick={() => dispatchOutbox(ob.id)}>Dispatch ngay</button>
                           ) : <span style={{ fontSize: 12, color: 'var(--muted)' }}>Đã đồng bộ</span>}
                         </td>
