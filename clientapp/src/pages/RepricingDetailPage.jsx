@@ -53,14 +53,19 @@ export default function RepricingDetailPage({ toast }) {
     setLoading(true);
     setErr('');
     try {
-      const [rulesRes, obRes, compRes, skuRes, auRes, draftRes] = await Promise.all([
+      const [rulesRes, obRes, compRes, skuRes, auRes, allListsRes] = await Promise.all([
         apiFetch('/api/v2/repricing/rules?page=1&pageSize=50'),
         apiFetch('/api/v2/repricing/outbox?page=1&pageSize=50'),
         apiFetch('/api/v2/competitors?page=1&pageSize=50').catch(() => ({ items: [] })),
         apiFetch('/api/v2/masters/product-costs?page=1&pageSize=100').catch(() => ({ items: [] })),
         apiFetch(`/api/v2/reports/audit?search=${encodeURIComponent(decodedId)}&page=1&pageSize=50`).catch(() => ({ items: [] })),
-        apiFetch('/api/spa/pricelists/PL-REPRICE-AUTO/items').catch(() => null)
+        apiFetch('/api/spa/pricelists').catch(() => [])
       ]);
+      const allLists = Array.isArray(allListsRes) ? allListsRes : (allListsRes?.items || []);
+      const hasAutoList = allLists.some((p) => String(p?.code || p?.Code || '').toUpperCase() === 'PL-REPRICE-AUTO');
+      const draftRes = hasAutoList
+        ? await apiFetch('/api/spa/pricelists/PL-REPRICE-AUTO/items').catch(() => null)
+        : null;
 
       const rulesList = rulesRes?.items || [];
       const outboxList = obRes?.items || [];
@@ -101,8 +106,10 @@ export default function RepricingDetailPage({ toast }) {
         setOutboxEvent(matchedOb);
         setRule(null);
         setEditForm(null);
-        if (matchedOb.priceListCode) {
-          const plDet = await apiFetch(`/api/spa/pricelists/${encodeURIComponent(matchedOb.priceListCode)}/items`).catch(() => null);
+        const obCode = String(matchedOb.priceListCode || '').trim();
+        const obListExists = obCode && allLists.some((p) => String(p?.code || p?.Code || '').toUpperCase() === obCode.toUpperCase());
+        if (obListExists) {
+          const plDet = await apiFetch(`/api/spa/pricelists/${encodeURIComponent(obCode)}/items`).catch(() => null);
           setLinkedListDetail(plDet);
         } else {
           setLinkedListDetail(null);
