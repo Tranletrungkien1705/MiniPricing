@@ -84,8 +84,8 @@ public static class MasterAndBiEndpoints
         }).RequireAuthorization();
 
         // ===== Master Data: SKU & Product Costs =====
-        app.MapGet("/api/v2/masters/product-costs", async (string? search, string? category, int page, int pageSize, MasterAndBiService svc) =>
-            Results.Ok(await svc.ListProductCostsAsync(search, category, page == 0 ? 1 : page, pageSize == 0 ? 15 : pageSize))).RequireAuthorization();
+        app.MapGet("/api/v2/masters/product-costs", async (string? search, string? category, int? page, int? pageSize, MasterAndBiService svc) =>
+            Results.Ok(await svc.ListProductCostsAsync(search, category, page ?? 1, pageSize ?? 15))).RequireAuthorization();
 
         app.MapPost("/api/v2/masters/product-costs", async (ProductCost dto, MasterAndBiService svc, ClaimsPrincipal u) =>
         {
@@ -104,8 +104,8 @@ public static class MasterAndBiEndpoints
             await svc.DeleteProductCostAsync(itemCode, Actor(u)) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
 
         // ===== Master Data: Customer Tiers & Volume Brackets =====
-        app.MapGet("/api/v2/masters/customer-tiers", async (string? search, int page, int pageSize, MasterAndBiService svc) =>
-            Results.Ok(await svc.ListCustomerTiersAsync(search, page == 0 ? 1 : page, pageSize == 0 ? 15 : pageSize))).RequireAuthorization();
+        app.MapGet("/api/v2/masters/customer-tiers", async (string? search, int? page, int? pageSize, MasterAndBiService svc) =>
+            Results.Ok(await svc.ListCustomerTiersAsync(search, page ?? 1, pageSize ?? 15))).RequireAuthorization();
 
         app.MapPost("/api/v2/masters/customer-tiers", async (CustomerTier dto, MasterAndBiService svc, ClaimsPrincipal u) =>
         {
@@ -123,8 +123,8 @@ public static class MasterAndBiEndpoints
         app.MapDelete("/api/v2/masters/customer-tiers/{tierCode}", async (string tierCode, MasterAndBiService svc, ClaimsPrincipal u) =>
             await svc.DeleteCustomerTierAsync(tierCode, Actor(u)) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
 
-        app.MapGet("/api/v2/masters/volume-brackets", async (string? search, int page, int pageSize, MasterAndBiService svc) =>
-            Results.Ok(await svc.ListVolumeBracketsAsync(search, page == 0 ? 1 : page, pageSize == 0 ? 15 : pageSize))).RequireAuthorization();
+        app.MapGet("/api/v2/masters/volume-brackets", async (string? search, int? page, int? pageSize, MasterAndBiService svc) =>
+            Results.Ok(await svc.ListVolumeBracketsAsync(search, page ?? 1, pageSize ?? 15))).RequireAuthorization();
 
         app.MapPost("/api/v2/masters/volume-brackets", async (VolumeBracket dto, MasterAndBiService svc, ClaimsPrincipal u) =>
         {
@@ -136,8 +136,8 @@ public static class MasterAndBiEndpoints
             await svc.DeleteVolumeBracketAsync(bracketCode, Actor(u)) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
 
         // ===== Master Data: Sales Channels & Fee Rules =====
-        app.MapGet("/api/v2/masters/channel-fees", async (string? search, int page, int pageSize, MasterAndBiService svc) =>
-            Results.Ok(await svc.ListChannelFeesAsync(search, page == 0 ? 1 : page, pageSize == 0 ? 15 : pageSize))).RequireAuthorization();
+        app.MapGet("/api/v2/masters/channel-fees", async (string? search, int? page, int? pageSize, MasterAndBiService svc) =>
+            Results.Ok(await svc.ListChannelFeesAsync(search, page ?? 1, pageSize ?? 15))).RequireAuthorization();
 
         app.MapPost("/api/v2/masters/channel-fees", async (SalesChannelFee dto, MasterAndBiService svc, ClaimsPrincipal u) =>
         {
@@ -156,8 +156,8 @@ public static class MasterAndBiEndpoints
             await svc.DeleteChannelFeeAsync(channelCode, Actor(u)) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
 
         // ===== Master Data: Margin Guardrails =====
-        app.MapGet("/api/v2/masters/guardrails", async (string? search, int page, int pageSize, MasterAndBiService svc) =>
-            Results.Ok(await svc.ListGuardrailsAsync(search, page == 0 ? 1 : page, pageSize == 0 ? 15 : pageSize))).RequireAuthorization();
+        app.MapGet("/api/v2/masters/guardrails", async (string? search, int? page, int? pageSize, MasterAndBiService svc) =>
+            Results.Ok(await svc.ListGuardrailsAsync(search, page ?? 1, pageSize ?? 15))).RequireAuthorization();
 
         app.MapPost("/api/v2/masters/guardrails", async (MarginGuardrail dto, MasterAndBiService svc, ClaimsPrincipal u) =>
         {
@@ -176,8 +176,8 @@ public static class MasterAndBiEndpoints
             await svc.DeleteGuardrailAsync(ruleCode, Actor(u)) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
 
         // ===== Master Data: Tax Rules & Promotions =====
-        app.MapGet("/api/v2/masters/tax-rules", async (string? search, int page, int pageSize, MasterAndBiService svc) =>
-            Results.Ok(await svc.ListTaxRulesAsync(search, page == 0 ? 1 : page, pageSize == 0 ? 15 : pageSize))).RequireAuthorization();
+        app.MapGet("/api/v2/masters/tax-rules", async (string? search, int? page, int? pageSize, MasterAndBiService svc) =>
+            Results.Ok(await svc.ListTaxRulesAsync(search, page ?? 1, pageSize ?? 15))).RequireAuthorization();
 
         app.MapPost("/api/v2/masters/tax-rules", async (TaxRule dto, MasterAndBiService svc, ClaimsPrincipal u) =>
         {
@@ -188,8 +188,8 @@ public static class MasterAndBiEndpoints
         app.MapDelete("/api/v2/masters/tax-rules/{taxCode}", async (string taxCode, MasterAndBiService svc, ClaimsPrincipal u) =>
             await svc.DeleteTaxRuleAsync(taxCode, Actor(u)) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
 
-        app.MapGet("/api/v2/masters/promotions", async (string? search, int page, int pageSize, MasterAndBiService svc) =>
-            Results.Ok(await svc.ListPromotionsAsync(search, page == 0 ? 1 : page, pageSize == 0 ? 15 : pageSize))).RequireAuthorization();
+        app.MapGet("/api/v2/masters/promotions", async (string? search, int? page, int? pageSize, MasterAndBiService svc) =>
+            Results.Ok(await svc.ListPromotionsAsync(search, page ?? 1, pageSize ?? 15))).RequireAuthorization();
 
         app.MapPost("/api/v2/masters/promotions", async (PromotionCampaign dto, MasterAndBiService svc, ClaimsPrincipal u) =>
         {
@@ -201,18 +201,18 @@ public static class MasterAndBiEndpoints
             await svc.DeletePromotionAsync(promoCode, Actor(u)) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
 
         // ===== Master Data: Organizations =====
-        app.MapGet("/api/v2/masters/organizations", async (string? search, int page, int pageSize, MasterAndBiService svc, ClaimsPrincipal u) =>
+        app.MapGet("/api/v2/masters/organizations", async (string? search, int? page, int? pageSize, MasterAndBiService svc, ClaimsPrincipal u) =>
         {
             var isAdmin = Roles(u).Any(r =>
                 r.Equals("Admin", StringComparison.OrdinalIgnoreCase) ||
                 r.Equals("SystemAdmin", StringComparison.OrdinalIgnoreCase) ||
                 r.Equals("PricingAdmin", StringComparison.OrdinalIgnoreCase));
-            return Results.Ok(await svc.ListOrgsAsync(search, page == 0 ? 1 : page, pageSize == 0 ? 15 : pageSize, isAdmin));
+            return Results.Ok(await svc.ListOrgsAsync(search, page ?? 1, pageSize ?? 15, isAdmin));
         }).RequireAuthorization();
 
         // ===== Competitor Benchmark & Price-War Alert Queue =====
-        app.MapGet("/api/v2/competitors", async (string? search, string? alertStatus, string? channel, int page, int pageSize, MasterAndBiService svc) =>
-            Results.Ok(await svc.ListCompetitorsAsync(search, alertStatus, channel, page == 0 ? 1 : page, pageSize == 0 ? 15 : pageSize))).RequireAuthorization();
+        app.MapGet("/api/v2/competitors", async (string? search, string? alertStatus, string? channel, int? page, int? pageSize, MasterAndBiService svc) =>
+            Results.Ok(await svc.ListCompetitorsAsync(search, alertStatus, channel, page ?? 1, pageSize ?? 15))).RequireAuthorization();
 
         app.MapPost("/api/v2/competitors", async (CompetitorPrice dto, MasterAndBiService svc, ClaimsPrincipal u) =>
         {
@@ -237,8 +237,8 @@ public static class MasterAndBiEndpoints
             await svc.DeleteCompetitorAsync(id, Actor(u)) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
 
         // ===== Deal Desk Override Queue =====
-        app.MapGet("/api/v2/overrides", async (string? status, int page, int pageSize, MasterAndBiService svc) =>
-            Results.Ok(await svc.ListOverridesAsync(status, page == 0 ? 1 : page, pageSize == 0 ? 15 : pageSize))).RequireAuthorization();
+        app.MapGet("/api/v2/overrides", async (string? status, int? page, int? pageSize, MasterAndBiService svc) =>
+            Results.Ok(await svc.ListOverridesAsync(status, page ?? 1, pageSize ?? 15))).RequireAuthorization();
 
         app.MapPost("/api/v2/overrides", async (PriceOverrideRequest dto, MasterAndBiService svc, ClaimsPrincipal u) =>
         {
@@ -254,8 +254,8 @@ public static class MasterAndBiEndpoints
 
         // ===== BI Reports & Audit Ledger =====
         app.MapGet("/api/v2/reports/bi", async (MasterAndBiService svc) => Results.Ok(await svc.GetBiReportsAsync())).RequireAuthorization();
-        app.MapGet("/api/v2/reports/audit", async (string? search, int page, int pageSize, MasterAndBiService svc) =>
-            Results.Ok(await svc.ListAuditLogsAsync(search, page == 0 ? 1 : page, pageSize == 0 ? 15 : pageSize))).RequireAuthorization();
+        app.MapGet("/api/v2/reports/audit", async (string? search, int? page, int? pageSize, MasterAndBiService svc) =>
+            Results.Ok(await svc.ListAuditLogsAsync(search, page ?? 1, pageSize ?? 15))).RequireAuthorization();
     }
 }
 

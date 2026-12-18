@@ -111,7 +111,7 @@ public static class Wave23Endpoints
             });
         }).RequireAuthorization();
 
-        app.MapGet("/api/v2/simulator/scenarios", async (string? search, int page, int pageSize, AppDbContext db, ITenantContext tc) =>
+        app.MapGet("/api/v2/simulator/scenarios", async (string? search, int? page, int? pageSize, AppDbContext db, ITenantContext tc) =>
         {
             var all = await db.PriceScenarios.AsNoTracking().Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.CreatedAt).ToListAsync();
             if (!string.IsNullOrWhiteSpace(search))
@@ -121,10 +121,9 @@ public static class Wave23Endpoints
                     || x.ScenarioName.Contains(s, StringComparison.OrdinalIgnoreCase)
                     || x.ItemCode.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
             }
-            var ps = pageSize is 15 or 25 or 50 ? pageSize : 15;
-            var p = Math.Max(1, page == 0 ? 1 : page);
+            var ps = Math.Clamp((pageSize ?? 15) <= 0 ? 15 : pageSize!.Value, 1, 200);
             var totalPages = Math.Max(1, (int)Math.Ceiling(all.Count / (double)ps));
-            p = Math.Clamp(p, 1, totalPages);
+            var p = Math.Clamp((page ?? 1) <= 0 ? 1 : page!.Value, 1, totalPages);
             return Results.Ok(new { page = p, pageSize = ps, totalCount = all.Count, totalPages, items = all.Skip((p - 1) * ps).Take(ps).ToList() });
         }).RequireAuthorization();
 
@@ -215,7 +214,7 @@ public static class Wave23Endpoints
         // =====================================================================
         // 2. AUTOMATED COMPETITOR REPRICING RULES + CIRCUIT BREAKER + OUTBOX
         // =====================================================================
-        app.MapGet("/api/v2/repricing/rules", async (string? search, int page, int pageSize, AppDbContext db, ITenantContext tc) =>
+        app.MapGet("/api/v2/repricing/rules", async (string? search, int? page, int? pageSize, AppDbContext db, ITenantContext tc) =>
         {
             var all = await db.DynamicPricingRules.AsNoTracking().Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.Priority).ToListAsync();
             if (!string.IsNullOrWhiteSpace(search))
@@ -223,9 +222,10 @@ public static class Wave23Endpoints
                 var s = search.Trim();
                 all = all.Where(x => x.RuleCode.Contains(s, StringComparison.OrdinalIgnoreCase) || x.RuleName.Contains(s, StringComparison.OrdinalIgnoreCase) || x.TargetChannelCode.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
             }
-            var ps = pageSize is 15 or 25 or 50 ? pageSize : 15;
-            var p = Math.Clamp(page == 0 ? 1 : page, 1, Math.Max(1, (int)Math.Ceiling(all.Count / (double)ps)));
-            return Results.Ok(new { page = p, pageSize = ps, totalCount = all.Count, totalPages = Math.Max(1, (int)Math.Ceiling(all.Count / (double)ps)), items = all.Skip((p - 1) * ps).Take(ps).ToList() });
+            var ps = Math.Clamp((pageSize ?? 15) <= 0 ? 15 : pageSize!.Value, 1, 200);
+            var totalPages = Math.Max(1, (int)Math.Ceiling(all.Count / (double)ps));
+            var p = Math.Clamp((page ?? 1) <= 0 ? 1 : page!.Value, 1, totalPages);
+            return Results.Ok(new { page = p, pageSize = ps, totalCount = all.Count, totalPages, items = all.Skip((p - 1) * ps).Take(ps).ToList() });
         }).RequireAuthorization();
 
         app.MapPost("/api/v2/repricing/rules", async (DynamicPricingRule dto, AppDbContext db, ITenantContext tc) =>
@@ -426,12 +426,13 @@ public static class Wave23Endpoints
             });
         }).RequireAuthorization();
 
-        app.MapGet("/api/v2/repricing/outbox", async (int page, int pageSize, AppDbContext db, ITenantContext tc) =>
+        app.MapGet("/api/v2/repricing/outbox", async (int? page, int? pageSize, AppDbContext db, ITenantContext tc) =>
         {
             var all = await db.PriceSyncOutboxes.AsNoTracking().Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.CreatedAt).ToListAsync();
-            var ps = pageSize is 15 or 25 or 50 ? pageSize : 15;
-            var p = Math.Clamp(page == 0 ? 1 : page, 1, Math.Max(1, (int)Math.Ceiling(all.Count / (double)ps)));
-            return Results.Ok(new { page = p, pageSize = ps, totalCount = all.Count, totalPages = Math.Max(1, (int)Math.Ceiling(all.Count / (double)ps)), items = all.Skip((p - 1) * ps).Take(ps).ToList() });
+            var ps = Math.Clamp((pageSize ?? 15) <= 0 ? 15 : pageSize!.Value, 1, 200);
+            var totalPages = Math.Max(1, (int)Math.Ceiling(all.Count / (double)ps));
+            var p = Math.Clamp((page ?? 1) <= 0 ? 1 : page!.Value, 1, totalPages);
+            return Results.Ok(new { page = p, pageSize = ps, totalCount = all.Count, totalPages, items = all.Skip((p - 1) * ps).Take(ps).ToList() });
         }).RequireAuthorization();
 
         app.MapPost("/api/v2/repricing/outbox/{id:long}/dispatch", async (long id, AppDbContext db, ITenantContext tc) =>

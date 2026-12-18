@@ -12,7 +12,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
 
     private static PagedResult<T> Paginate<T>(IReadOnlyList<T> all, int page, int pageSize)
     {
-        var ps = pageSize is 15 or 25 or 50 ? pageSize : 15;
+        var ps = Math.Clamp(pageSize <= 0 ? 15 : pageSize, 1, 200);
         var total = all.Count;
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)ps));
         var p = Math.Clamp(page, 1, totalPages);
@@ -778,7 +778,8 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim();
-            all = all.Where(x => (x.ItemCode ?? "").Contains(s, StringComparison.OrdinalIgnoreCase)
+            all = all.Where(x => (x.EntityId ?? "").Contains(s, StringComparison.OrdinalIgnoreCase)
+                || (x.ItemCode ?? "").Contains(s, StringComparison.OrdinalIgnoreCase)
                 || (x.PriceListCode ?? "").Contains(s, StringComparison.OrdinalIgnoreCase)
                 || x.Action.Contains(s, StringComparison.OrdinalIgnoreCase)
                 || x.ActorId.Contains(s, StringComparison.OrdinalIgnoreCase)
