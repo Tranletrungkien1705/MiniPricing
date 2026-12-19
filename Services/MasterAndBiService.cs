@@ -622,6 +622,8 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
     {
         var req = await db.PriceOverrideRequests.FirstOrDefaultAsync(x => x.OrgId == Org && x.OverrideCode == overrideCode);
         if (req == null) return null;
+        if (req.Status is not ("PendingL1" or "PendingL2"))
+            throw new InvalidOperationException($"Yêu cầu Deal Desk {overrideCode} đang ở trạng thái '{req.Status}', chỉ được quyết định khi ở trạng thái PendingL1 hoặc PendingL2.");
         req.ApproverId = actor;
         req.DecisionNote = note;
         req.DecidedAt = DateTime.UtcNow;
@@ -634,6 +636,8 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
         else
         {
             req.Status = "Rejected";
+            req.OverrideToken = null;
+            req.TokenExpiresAt = null;
         }
         await db.SaveChangesAsync();
         await LogMasterAuditAsync("PriceOverrideRequest", req.OverrideCode, approve ? "APPROVE_OVERRIDE" : "REJECT_OVERRIDE", req.ItemCode, $"{req.Status}: {note}", actor);

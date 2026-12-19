@@ -560,10 +560,11 @@ public static class Wave23Endpoints
                     var line = rawLine.Trim();
                     if (string.IsNullOrWhiteSpace(line) || line.StartsWith("ItemCode", StringComparison.OrdinalIgnoreCase) || line.StartsWith("#")) continue;
                     var parts = line.Split(new[] { ',', ';', '\t' }, StringSplitOptions.TrimEntries);
-                    if (parts.Length < 2 || !decimal.TryParse(parts[^1].Replace("_", ""), out var price)) continue;
+                    if (parts.Length < 2) continue;
+                    var priceText = (parts.Length >= 3 ? parts[2] : parts[1]).Replace("_", "");
+                    if (!decimal.TryParse(priceText, out var pVal)) continue;
                     var itemCode = parts[0];
                     var tier = parts.Length >= 3 ? parts[1] : "Default";
-                    var pVal = parts.Length >= 3 && decimal.TryParse(parts[2], out var pv) ? pv : price;
                     rows.Add(new BulkImportRowDto(itemCode, tier, pVal, parts.Length >= 4 ? parts[3] : null, parts.Length >= 5 && int.TryParse(parts[4], out var mq) ? mq : 1));
                 }
             }

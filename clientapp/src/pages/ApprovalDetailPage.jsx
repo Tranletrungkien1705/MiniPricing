@@ -1026,7 +1026,7 @@ export default function ApprovalDetailPage({ toast, session }) {
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={actionBusy || priceListDetail.status === 'Active'}
+                disabled={actionBusy || (priceListDetail.status !== 'PendingApproval' && priceListDetail.status !== 'MarginSimulated')}
                 onClick={() => handlePriceListAction('approve')}
               >
                 {actionBusy ? 'Đang xử lý...' : 'Phê duyệt & Kích hoạt Bảng giá'}
@@ -1034,7 +1034,7 @@ export default function ApprovalDetailPage({ toast, session }) {
               <button
                 type="button"
                 className="btn btn-danger"
-                disabled={actionBusy || priceListDetail.status === 'Active'}
+                disabled={actionBusy || (priceListDetail.status !== 'PendingApproval' && priceListDetail.status !== 'MarginSimulated')}
                 onClick={() => handlePriceListAction('reject')}
               >
                 Từ chối trả về Draft

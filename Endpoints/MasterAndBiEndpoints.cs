@@ -248,8 +248,12 @@ public static class MasterAndBiEndpoints
 
         app.MapPost("/api/v2/overrides/{code}/decide", async (string code, OverrideDecisionDto dto, MasterAndBiService svc, ClaimsPrincipal u) =>
         {
-            var r = await svc.DecideOverrideAsync(code, dto.Approve, dto.Note ?? "", Actor(u));
-            return r is null ? Results.NotFound() : Results.Ok(r);
+            try
+            {
+                var r = await svc.DecideOverrideAsync(code, dto.Approve, dto.Note ?? "", Actor(u));
+                return r is null ? Results.NotFound() : Results.Ok(r);
+            }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
         }).RequireAuthorization();
 
         // ===== BI Reports & Audit Ledger =====
