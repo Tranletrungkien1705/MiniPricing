@@ -472,15 +472,26 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
         // Lookup active price & floor price
         var activeIds = await db.PriceLists.AsNoTracking().Where(l => l.OrgId == Org && l.Status == "Active").Select(l => l.Id).ToListAsync();
         var ourItems = await db.PriceItems.AsNoTracking().Where(p => p.OrgId == Org && activeIds.Contains(p.PriceListId) && p.ItemCode == itemCode).ToListAsync();
-        var ourPrice = dto.OurActivePriceVnd > 0 ? dto.OurActivePriceVnd
-            : ourItems.FirstOrDefault(p => p.Tier.Contains(channel, StringComparison.OrdinalIgnoreCase))?.Price
-            ?? ourItems.FirstOrDefault()?.Price
-            ?? effectiveComp;
-        var floorPrice = dto.FloorPriceVnd > 0 ? dto.FloorPriceVnd
-            : ourItems.Where(p => p.FloorPriceVnd.HasValue).Select(p => p.FloorPriceVnd!.Value).FirstOrDefault();
+        var activeOurPrice = ourItems.FirstOrDefault(p => p.Tier.Contains(channel, StringComparison.OrdinalIgnoreCase))?.Price
+            ?? ourItems.FirstOrDefault()?.Price;
+        var activeFloorPrice = ourItems
+            .Where(p => p.Tier.Contains(channel, StringComparison.OrdinalIgnoreCase) && p.FloorPriceVnd.HasValue)
+            .Select(p => p.FloorPriceVnd!.Value)
+            .FirstOrDefault();
+        if (activeFloorPrice <= 0)
+            activeFloorPrice = ourItems.Where(p => p.FloorPriceVnd.HasValue).Select(p => p.FloorPriceVnd!.Value).FirstOrDefault();
+
+        // On PUT/update (dto.Id > 0), always recompute from current active PriceItems/ProductCosts so edited SKU/channel never retains stale prices
+        var isUpdate = dto.Id > 0;
+        var ourPrice = isUpdate
+            ? (activeOurPrice ?? effectiveComp)
+            : (dto.OurActivePriceVnd > 0 ? dto.OurActivePriceVnd : activeOurPrice ?? effectiveComp);
+        var floorPrice = isUpdate
+            ? activeFloorPrice
+            : (dto.FloorPriceVnd > 0 ? dto.FloorPriceVnd : activeFloorPrice);
         if (floorPrice <= 0)
         {
-            var pc = await db.ProductCosts.FirstOrDefaultAsync(c => c.OrgId == Org && c.ItemCode == itemCode);
+            var pc = await db.ProductCosts.AsNoTracking().FirstOrDefaultAsync(c => c.OrgId == Org && c.ItemCode == itemCode);
             floorPrice = pc != null ? Math.Round(pc.LandedCostVnd * 1.15m, 0) : Math.Round(ourPrice * 0.78m, 0);
         }
 

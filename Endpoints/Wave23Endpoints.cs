@@ -165,24 +165,40 @@ public static class Wave23Endpoints
             if (sc.GuardrailVerdict == "BLOCK")
                 return Results.UnprocessableEntity(new { error = $"Kịch bản {sc.ScenarioCode} đang vi phạm Margin Floor Guardrail (BLOCK), không thể đẩy sang Draft." });
 
+            var actor = Actor(u);
             var draftCode = $"PL-SIM-{sc.ChannelCode}";
-            var existing = await db.PriceLists.FirstOrDefaultAsync(x => x.OrgId == tc.OrgId && x.Code == draftCode);
-            if (existing == null)
+            var existing = await db.PriceLists.AsNoTracking().FirstOrDefaultAsync(x => x.OrgId == tc.OrgId && x.Code == draftCode);
+            try
             {
-                await pricingSvc.CreateListAsync(new CreateListDto(
-                    draftCode,
-                    $"Bảng giá Dự thảo từ Mô phỏng ({sc.ChannelCode})",
-                    DateTime.Today,
-                    DateTime.Today.AddDays(30),
-                    ListType: "Channel",
-                    ChannelCode: sc.ChannelCode,
-                    CustomerTierCode: sc.CustomerTierCode,
-                    Notes: $"Tạo từ kịch bản {sc.ScenarioCode}"), Actor(u));
-            }
-            var res = await pricingSvc.SetPriceAsync(draftCode, new SetPriceDto(
-                sc.ItemCode, sc.CustomerTierCode, sc.SimulatedPriceVnd, MinQty: sc.Qty, ConfirmExtremeVariance: true), Actor(u));
+                if (existing == null || existing.Status != "Draft")
+                {
+                    if (existing != null)
+                    {
+                        draftCode = $"PL-SIM-{sc.ChannelCode}-{DateTime.UtcNow:yyyyMMddHHmmss}";
+                        if (await db.PriceLists.AsNoTracking().AnyAsync(x => x.OrgId == tc.OrgId && x.Code == draftCode))
+                            draftCode = $"{draftCode}-{Random.Shared.Next(100, 999)}";
+                    }
 
-            return Results.Ok(new { draftPriceListCode = draftCode, scenarioCode = sc.ScenarioCode, priceItem = res });
+                    await pricingSvc.CreateListAsync(new CreateListDto(
+                        draftCode,
+                        $"Bảng giá Dự thảo từ Mô phỏng ({sc.ChannelCode})",
+                        DateTime.Today,
+                        DateTime.Today.AddDays(30),
+                        ListType: "Channel",
+                        ChannelCode: sc.ChannelCode,
+                        CustomerTierCode: sc.CustomerTierCode,
+                        Notes: $"Tạo từ kịch bản {sc.ScenarioCode}"), actor);
+                }
+
+                var res = await pricingSvc.SetPriceAsync(draftCode, new SetPriceDto(
+                    sc.ItemCode, sc.CustomerTierCode, sc.SimulatedPriceVnd, MinQty: sc.Qty, ConfirmExtremeVariance: true), actor);
+
+                return Results.Ok(new { draftPriceListCode = draftCode, scenarioCode = sc.ScenarioCode, priceItem = res });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.Conflict(new { error = ex.Message });
+            }
         }).RequireAuthorization();
 
         app.MapDelete("/api/v2/simulator/scenarios/{id:long}", async (long id, AppDbContext db, ITenantContext tc) =>
@@ -267,7 +283,7 @@ public static class Wave23Endpoints
             return Results.Ok(new { ok = true });
         }).RequireAuthorization();
 
-        app.MapPost("/api/v2/repricing/run", async (RunRepricingDto? dto, AppDbContext db, ITenantContext tc, ClaimsPrincipal u) =>
+        app.MapPost("/api/v2/repricing/run", async (RunRepricingDto? dto, AppDbContext db, ITenantContext tc, IPricingService pricingSvc, ClaimsPrincipal u) =>
         {
             var actor = Actor(u);
             var applyToDraft = dto?.ApplyToDraft ?? true;
@@ -277,26 +293,32 @@ public static class Wave23Endpoints
             var activeIds = await db.PriceLists.AsNoTracking().Where(l => l.OrgId == tc.OrgId && l.Status == "Active").Select(l => l.Id).ToListAsync();
             var activeItems = await db.PriceItems.AsNoTracking().Where(i => i.OrgId == tc.OrgId && activeIds.Contains(i.PriceListId) && i.Tier != "Floor-Guardrail").ToListAsync();
 
-            PriceList? draftList = null;
+            string? draftCode = null;
             if (applyToDraft)
             {
-                draftList = await db.PriceLists.FirstOrDefaultAsync(x => x.OrgId == tc.OrgId && x.Code == "PL-REPRICE-AUTO");
-                if (draftList == null)
+                var existingAuto = await db.PriceLists.AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.OrgId == tc.OrgId && x.Code == "PL-REPRICE-AUTO");
+                if (existingAuto != null && existingAuto.Status == "Draft")
                 {
-                    draftList = new PriceList
-                    {
-                        OrgId = tc.OrgId,
-                        Code = "PL-REPRICE-AUTO",
-                        Name = "Bảng giá Đề xuất Repricing Tự động (An toàn Floor)",
-                        ListType = "Channel",
-                        EffectiveFrom = DateTime.Today,
-                        EffectiveTo = DateTime.Today.AddDays(14),
-                        Status = "Draft",
-                        CreatedBy = actor,
-                        Notes = "Sinh tự động bởi Dynamic Repricing Engine & Circuit Breaker"
-                    };
-                    db.PriceLists.Add(draftList);
-                    await db.SaveChangesAsync();
+                    draftCode = existingAuto.Code;
+                }
+                else
+                {
+                    draftCode = existingAuto == null
+                        ? "PL-REPRICE-AUTO"
+                        : $"PL-REPRICE-AUTO-{DateTime.UtcNow:yyyyMMddHHmmss}";
+                    if (existingAuto != null && await db.PriceLists.AsNoTracking().AnyAsync(x => x.OrgId == tc.OrgId && x.Code == draftCode))
+                        draftCode = $"{draftCode}-{Random.Shared.Next(100, 999)}";
+
+                    await pricingSvc.CreateListAsync(new CreateListDto(
+                        draftCode,
+                        existingAuto == null
+                            ? "Bảng giá Đề xuất Repricing Tự động (An toàn Floor)"
+                            : $"Bảng giá Đề xuất Repricing Tự động ({DateTime.UtcNow:dd/MM HH:mm})",
+                        DateTime.Today,
+                        DateTime.Today.AddDays(14),
+                        ListType: "Channel",
+                        Notes: "Sinh tự động bởi Dynamic Repricing Engine & Circuit Breaker"), actor);
                 }
             }
 
@@ -340,32 +362,17 @@ public static class Wave23Endpoints
                 rule.HitCount++;
                 rule.LastExecutedAt = DateTime.UtcNow;
 
-                if (applyToDraft && draftList != null && !circuitBreaker && proposedPrice != currentPrice)
+                if (applyToDraft && draftCode != null && !circuitBreaker && proposedPrice > 0 && proposedPrice != currentPrice)
                 {
                     var tier = cp.CompetitorChannel switch { "TIKTOK" => "Retail-TikTok", "SHOPEE" => "Retail-Shopee", _ => "Default" };
-                    var existingDraftItem = await db.PriceItems.FirstOrDefaultAsync(x =>
-                        x.OrgId == tc.OrgId && x.PriceListId == draftList.Id && x.ItemCode == cp.ItemCode && x.Tier == tier);
-                    if (existingDraftItem == null)
-                    {
-                        db.PriceItems.Add(new PriceItem
-                        {
-                            OrgId = tc.OrgId,
-                            PriceListId = draftList.Id,
-                            ItemCode = cp.ItemCode,
-                            Tier = tier,
-                            Price = proposedPrice,
-                            ListPrice = proposedPrice,
-                            UomCode = pc?.BaseUom ?? "CAI",
-                            FloorPriceVnd = cp.FloorPriceVnd,
-                            LandedCostSnapshot = pc?.LandedCostVnd,
-                            GuardrailStatus = "Pass",
-                            PricingStrategy = "DynamicRepricing"
-                        });
-                    }
-                    else
-                    {
-                        existingDraftItem.Price = proposedPrice;
-                    }
+                    await pricingSvc.SetPriceAsync(draftCode, new SetPriceDto(
+                        cp.ItemCode,
+                        tier,
+                        proposedPrice,
+                        UomCode: pc?.BaseUom ?? "CAI",
+                        MinQty: 1,
+                        PricingStrategy: "DynamicRepricing",
+                        ConfirmExtremeVariance: true), actor);
                     appliedCount++;
                 }
 
@@ -385,14 +392,14 @@ public static class Wave23Endpoints
                 });
             }
 
-            if (appliedCount > 0 && draftList != null)
+            if (appliedCount > 0 && draftCode != null)
             {
                 db.PriceSyncOutboxes.Add(new PriceSyncOutbox
                 {
                     OrgId = tc.OrgId,
                     OutboxCode = $"OUT-{DateTime.UtcNow:MMddHHmm}-{Random.Shared.Next(100, 999)}",
                     EventType = "DynamicRepricingDraft",
-                    PriceListCode = draftList.Code,
+                    PriceListCode = draftCode,
                     TargetApp = "DropshipOpsVN",
                     PayloadJson = JsonSerializer.Serialize(new { evaluated = proposals.Count, appliedToDraft = appliedCount, circuitTrippedCount }),
                     Status = "Queued",
@@ -406,7 +413,7 @@ public static class Wave23Endpoints
                 OrgId = tc.OrgId,
                 EntityName = "DynamicPricingRule",
                 EntityId = "BATCH",
-                PriceListCode = draftList?.Code,
+                PriceListCode = draftCode,
                 Action = "RUN_DYNAMIC_REPRICING",
                 ActorId = actor,
                 ActorRole = "PricingEngine",
@@ -421,7 +428,7 @@ public static class Wave23Endpoints
                 evaluatedCount = proposals.Count,
                 appliedToDraftCount = appliedCount,
                 circuitTrippedCount,
-                draftPriceListCode = draftList?.Code,
+                draftPriceListCode = draftCode,
                 proposals
             });
         }).RequireAuthorization();
