@@ -4,7 +4,7 @@ import { ModalBackdrop } from '../components/BackdropOverlay';
 import MasterTable from '../components/MasterTable';
 import { useVinaPageExport } from '../vinacore-ui';
 
-const MEDIA_SPLIT_RX = /(?:\r?\n|;\s*(?=https?:|data:|\/)|,\s*(?=https?:|data:|\/))/i;
+const MEDIA_SPLIT_RX = /(?:\r?\n|;\s*(?=https?:|data:|\/)|(?<!base64),\s*(?=https?:|data:|\/))/i;
 
 function splitMediaUrls(raw) {
   if (!raw) return [];

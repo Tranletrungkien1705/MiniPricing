@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd } from '../api';
+import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd, numOr } from '../api';
 import { ModalBackdrop } from '../components/BackdropOverlay';
 import { useVinaPageExport } from '../vinacore-ui';
 import { statusBadgeClass } from './OverviewPage';
@@ -180,7 +180,7 @@ export default function ApprovalsPage({ toast }) {
         method: 'POST',
         body: JSON.stringify({
           ...ovForm,
-          qty: Number(ovForm.qty) || 1,
+          qty: numOr(ovForm.qty, 1),
           standardPriceVnd: Number(ovForm.standardPriceVnd),
           requestedPriceVnd: Number(ovForm.requestedPriceVnd)
         })
@@ -203,7 +203,7 @@ export default function ApprovalsPage({ toast }) {
           minMarginPct: Number(mForm.minMarginPct),
           maxMarginPct: Number(mForm.maxMarginPct),
           maxDiscountPct: Number(mForm.maxDiscountPct),
-          slaHours: Number(mForm.slaHours) || 4
+          slaHours: numOr(mForm.slaHours, 4)
         })
       });
       toast(`Đã lưu Ma trận ${mForm.matrixCode}.`, 'ok');

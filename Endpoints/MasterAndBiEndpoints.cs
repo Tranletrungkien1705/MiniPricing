@@ -229,8 +229,12 @@ public static class MasterAndBiEndpoints
 
         app.MapPost("/api/v2/competitors/{id:long}/resolve", async (long id, CompetitorActionDto dto, MasterAndBiService svc, ClaimsPrincipal u) =>
         {
-            var r = await svc.ResolveCompetitorAlertAsync(id, dto.Action, Actor(u));
-            return r is null ? Results.NotFound() : Results.Ok(r);
+            try
+            {
+                var r = await svc.ResolveCompetitorAlertAsync(id, dto.Action, Actor(u));
+                return r is null ? Results.NotFound() : Results.Ok(r);
+            }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
         }).RequireAuthorization();
 
         app.MapDelete("/api/v2/competitors/{id:long}", async (long id, MasterAndBiService svc, ClaimsPrincipal u) =>

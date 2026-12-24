@@ -6,6 +6,7 @@ export default defineConfig({
   base: '/',
   build: {
     sourcemap: false,
+    rollupOptions: { output: { manualChunks: (id) => (/node_modules[/\\]three[/\\]/.test(id) ? 'vendor-three' : undefined) } },
     outDir: '../wwwroot',
     emptyOutDir: false,
     assetsDir: 'assets'

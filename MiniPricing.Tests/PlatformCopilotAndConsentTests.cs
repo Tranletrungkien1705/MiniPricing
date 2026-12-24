@@ -102,7 +102,22 @@ public class PlatformCopilotAndConsentTests
             });
             Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
 
-            var me = await client.GetFromJsonAsync<JsonElement>("/api/v1/consent/me?userId=u-prc-1");
+            // Đăng ký không cần đăng nhập, nhưng xem lại thì chỉ chính chủ.
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/consent/me?userId=u-prc-1")).StatusCode);
+            using var owner = factory.CreateClient();
+            owner.DefaultRequestHeaders.Add("X-Test-User", "analyst");
+            // Dòng do khách gửi kèm email này không tính cho tài khoản chưa xác minh email.
+            var before = await owner.GetFromJsonAsync<JsonElement>("/api/v1/consent/me");
+            Assert.False(before.GetProperty("hasAcceptedTier1").GetBoolean());
+            var own = await owner.PostAsJsonAsync("/api/v1/consent/accept", new
+            {
+                email = "analyst@minipricing.vn",
+                fullName = "Lê Analyst",
+                consentProfileAndLogin = true,
+                consentPreferencesAndAiHistory = false
+            });
+            Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+            var me = await owner.GetFromJsonAsync<JsonElement>("/api/v1/consent/me");
             Assert.True(me.GetProperty("hasAcceptedTier1").GetBoolean());
             Assert.False(me.GetProperty("hasAcceptedTier2").GetBoolean());
         }

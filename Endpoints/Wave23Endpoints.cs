@@ -26,6 +26,7 @@ public static class Wave23Endpoints
         // =====================================================================
         app.MapPost("/api/v2/simulator/elasticity", async (ElasticityRequestDto dto, AppDbContext db, ITenantContext tc) =>
         {
+            if (string.IsNullOrWhiteSpace(dto.ItemCode)) return Results.BadRequest(new { error = "Cần mã hàng hóa." });
             var itemCode = dto.ItemCode.Trim().ToUpperInvariant();
             var channelCode = string.IsNullOrWhiteSpace(dto.ChannelCode) ? "TIKTOK" : dto.ChannelCode.Trim().ToUpperInvariant();
             var pc = await db.ProductCosts.FirstOrDefaultAsync(c => c.OrgId == tc.OrgId && c.ItemCode == itemCode);
@@ -121,9 +122,9 @@ public static class Wave23Endpoints
                     || x.ScenarioName.Contains(s, StringComparison.OrdinalIgnoreCase)
                     || x.ItemCode.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
             }
-            var ps = Math.Clamp((pageSize ?? 15) <= 0 ? 15 : pageSize!.Value, 1, 200);
+            var ps = Math.Clamp(pageSize is > 0 ? pageSize.Value : 15, 1, 200);
             var totalPages = Math.Max(1, (int)Math.Ceiling(all.Count / (double)ps));
-            var p = Math.Clamp((page ?? 1) <= 0 ? 1 : page!.Value, 1, totalPages);
+            var p = Math.Clamp(page is > 0 ? page.Value : 1, 1, totalPages);
             return Results.Ok(new { page = p, pageSize = ps, totalCount = all.Count, totalPages, items = all.Skip((p - 1) * ps).Take(ps).ToList() });
         }).RequireAuthorization();
 
@@ -238,17 +239,17 @@ public static class Wave23Endpoints
                 var s = search.Trim();
                 all = all.Where(x => x.RuleCode.Contains(s, StringComparison.OrdinalIgnoreCase) || x.RuleName.Contains(s, StringComparison.OrdinalIgnoreCase) || x.TargetChannelCode.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
             }
-            var ps = Math.Clamp((pageSize ?? 15) <= 0 ? 15 : pageSize!.Value, 1, 200);
+            var ps = Math.Clamp(pageSize is > 0 ? pageSize.Value : 15, 1, 200);
             var totalPages = Math.Max(1, (int)Math.Ceiling(all.Count / (double)ps));
-            var p = Math.Clamp((page ?? 1) <= 0 ? 1 : page!.Value, 1, totalPages);
+            var p = Math.Clamp(page is > 0 ? page.Value : 1, 1, totalPages);
             return Results.Ok(new { page = p, pageSize = ps, totalCount = all.Count, totalPages, items = all.Skip((p - 1) * ps).Take(ps).ToList() });
         }).RequireAuthorization();
 
         app.MapPost("/api/v2/repricing/rules", async (DynamicPricingRule dto, AppDbContext db, ITenantContext tc) =>
         {
+            if (string.IsNullOrWhiteSpace(dto.RuleCode) || string.IsNullOrWhiteSpace(dto.RuleName) || string.IsNullOrWhiteSpace(dto.TargetChannelCode))
+                return Results.BadRequest(new { error = "Cần mã quy tắc, tên quy tắc và kênh áp dụng." });
             var code = dto.RuleCode.Trim().ToUpperInvariant();
-            if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(dto.RuleName))
-                return Results.BadRequest(new { error = "Cần RuleCode và RuleName." });
             var existing = await db.DynamicPricingRules.FirstOrDefaultAsync(x => x.OrgId == tc.OrgId && x.RuleCode == code);
             if (existing == null)
             {
@@ -261,7 +262,7 @@ public static class Wave23Endpoints
             }
             existing.RuleName = dto.RuleName.Trim();
             existing.TargetChannelCode = dto.TargetChannelCode.Trim().ToUpperInvariant();
-            existing.TargetCategoryCode = dto.TargetCategoryCode.Trim().ToUpperInvariant();
+            existing.TargetCategoryCode = string.IsNullOrWhiteSpace(dto.TargetCategoryCode) ? "ALL" : dto.TargetCategoryCode.Trim().ToUpperInvariant();
             existing.FormulaType = dto.FormulaType;
             existing.FormulaParamPct = dto.FormulaParamPct;
             existing.FormulaFixedVnd = dto.FormulaFixedVnd;
@@ -436,9 +437,9 @@ public static class Wave23Endpoints
         app.MapGet("/api/v2/repricing/outbox", async (int? page, int? pageSize, AppDbContext db, ITenantContext tc) =>
         {
             var all = await db.PriceSyncOutboxes.AsNoTracking().Where(x => x.OrgId == tc.OrgId).OrderByDescending(x => x.CreatedAt).ToListAsync();
-            var ps = Math.Clamp((pageSize ?? 15) <= 0 ? 15 : pageSize!.Value, 1, 200);
+            var ps = Math.Clamp(pageSize is > 0 ? pageSize.Value : 15, 1, 200);
             var totalPages = Math.Max(1, (int)Math.Ceiling(all.Count / (double)ps));
-            var p = Math.Clamp((page ?? 1) <= 0 ? 1 : page!.Value, 1, totalPages);
+            var p = Math.Clamp(page is > 0 ? page.Value : 1, 1, totalPages);
             return Results.Ok(new { page = p, pageSize = ps, totalCount = all.Count, totalPages, items = all.Skip((p - 1) * ps).Take(ps).ToList() });
         }).RequireAuthorization();
 

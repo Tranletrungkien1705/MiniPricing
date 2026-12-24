@@ -45,6 +45,8 @@ public sealed class PriceScheduleWorker(IServiceProvider services, ILogger<Price
     {
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        // Hai tiến trình cùng chạy lúc deploy: tiến trình sau đợi rồi mới xét, để không làm trùng.
+        await using var one = await VinaCore.Core.Data.VinaSafeMigrator.LockStartupAsync(db.Database.GetConnectionString()!, "minipricing-schedule", ct);
         var today = DateTime.Today;
         var now = DateTime.UtcNow;
 

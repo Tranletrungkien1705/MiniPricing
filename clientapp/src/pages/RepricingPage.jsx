@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd } from '../api';
+import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd, numOr } from '../api';
 import { ModalBackdrop } from '../components/BackdropOverlay';
 import { useVinaPageExport } from '../vinacore-ui';
 
@@ -104,8 +104,8 @@ export default function RepricingPage({ toast }) {
           ...form,
           formulaParamPct: Number(form.formulaParamPct) || 0,
           formulaFixedVnd: Number(form.formulaFixedVnd) || 0,
-          maxDailyChangePct: Number(form.maxDailyChangePct) || 10,
-          priority: Number(form.priority) || 100
+          maxDailyChangePct: numOr(form.maxDailyChangePct, 10),
+          priority: numOr(form.priority, 100)
         })
       });
       toast(`Đã lưu quy tắc ${form.ruleCode}.`, 'ok');

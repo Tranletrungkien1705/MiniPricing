@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { apiFetch, downloadBinary, exportTablePdf, exportTableXlsx, fmtPct, fmtVnd } from '../api';
+import { apiFetch, downloadBinary, exportTablePdf, exportTableXlsx, fmtPct, fmtVnd, numOr } from '../api';
 import { useVinaPageExport } from '../vinacore-ui';
 
 function buildSimSkuSvgDataUrl(code = 'SKU', name = 'Sản phẩm') {
@@ -82,7 +82,7 @@ export default function SimulatorPage({ toast }) {
           itemCode: form.itemCode,
           channelCode: form.channelCode,
           customerTierCode: form.customerTierCode,
-          qty: Number(form.qty) || 1,
+          qty: numOr(form.qty, 1),
           promoPct: Number(form.promoPct) || 0,
           promoFixedVnd: Number(form.promoFixedVnd) || 0,
           customUnitPriceVnd: form.customUnitPriceVnd ? Number(form.customUnitPriceVnd) : null,
@@ -106,8 +106,8 @@ export default function SimulatorPage({ toast }) {
         body: JSON.stringify({
           itemCode: elForm.itemCode,
           channelCode: elForm.channelCode,
-          baseUnitVolume: Number(elForm.baseUnitVolume) || 200,
-          priceElasticityCoeff: Number(elForm.priceElasticityCoeff) || -1.4,
+          baseUnitVolume: numOr(elForm.baseUnitVolume, 200),
+          priceElasticityCoeff: numOr(elForm.priceElasticityCoeff, -1.4),
           basePriceVnd: elForm.basePriceVnd ? Number(elForm.basePriceVnd) : null
         })
       });

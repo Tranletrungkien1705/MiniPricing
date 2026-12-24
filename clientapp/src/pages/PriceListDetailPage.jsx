@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { apiFetch, downloadBinary, exportTablePdf, exportTableXlsx, fmtDate, fmtDateInput, fmtPct, fmtVnd } from '../api';
+import { apiFetch, downloadBinary, exportTablePdf, exportTableXlsx, fmtDate, fmtDateInput, fmtPct, fmtVnd, numOr } from '../api';
 import { useVinaPageExport } from '../vinacore-ui';
 import { statusBadgeClass } from './OverviewPage';
 
@@ -171,7 +171,7 @@ export default function PriceListDetailPage({ toast }) {
           itemCode: src.itemCode,
           channelCode: src.channelCode || 'TIKTOK',
           customerTierCode: src.customerTierCode || 'Default',
-          qty: Number(src.qty) || 1,
+          qty: numOr(src.qty, 1),
           promoPct: Number(src.promoPct) || 0,
           promoFixedVnd: Number(src.promoFixedVnd) || 0,
           customUnitPriceVnd: src.customUnitPriceVnd ? Number(src.customUnitPriceVnd) : null
@@ -205,7 +205,7 @@ export default function PriceListDetailPage({ toast }) {
           channelCode: newForm.channelCode || null,
           customerTierCode: newForm.customerTierCode || null,
           taxIncluded: newForm.taxIncluded,
-          priority: Number(newForm.priority) || 100,
+          priority: numOr(newForm.priority, 100),
           effectiveFrom: newForm.effectiveFrom,
           effectiveTo: newForm.effectiveTo || null
         })
@@ -228,7 +228,7 @@ export default function PriceListDetailPage({ toast }) {
         body: JSON.stringify({
           itemCode: itemForm.itemCode,
           tier: itemForm.tier,
-          minQty: Number(itemForm.minQty) || 1,
+          minQty: numOr(itemForm.minQty, 1),
           price: Number(itemForm.price),
           confirmExtremeVariance: itemForm.confirmExtremeVariance
         })

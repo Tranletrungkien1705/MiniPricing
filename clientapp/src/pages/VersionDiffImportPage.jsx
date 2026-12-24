@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { apiFetch, downloadBinary, exportTablePdf, exportTableXlsx, fmtPct, fmtVnd } from '../api';
+import { apiFetch, downloadBinary, exportTablePdf, exportTableXlsx, fmtPct, fmtVnd, numOr } from '../api';
 import { useVinaPageExport } from '../vinacore-ui';
 
 const IMPORT_STORAGE_KEY = 'minipricing_last_import_batch_v1';
@@ -113,7 +113,7 @@ export default function VersionDiffImportPage({ toast }) {
           tier: parts.length >= 3 ? parts[1] : 'Default',
           price: Number((parts.length >= 3 ? parts[2] : parts[1] || '').replace(/_/g, '')),
           uomCode: parts[3] || 'CAI',
-          minQty: Number(parts[4]) || 1
+          minQty: numOr(parts[4], 1)
         };
       });
   }, [csvText]);

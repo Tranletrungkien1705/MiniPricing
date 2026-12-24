@@ -1,7 +1,19 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd } from '../api';
+import { apiFetch, exportTablePdf, exportTableXlsx, fmtPct, fmtVnd, numOr } from '../api';
+import { Part, useSources } from '../components/DashPart';
+import { VinaScene } from '../scene/VinaScene';
 import { useVinaPageExport, VinaWorkflowMap } from '../vinacore-ui';
+
+// Trả về thiếu trường thì coi là hỏng, để phần đó báo lỗi thay vì bỏ trống.
+const need = (field) => (r) => { if (r?.[field] == null) throw new Error(`thiếu ${field}`); return r; };
+const SOURCES = { dash: () => apiFetch('/api/spa/dashboard').then(need('pricedSkus')), moves: () => apiFetch('/api/spa/price-changes').then(need('weeks')) };
+const TIERS = { Default: 'Niêm yết', 'Retail-TikTok': 'TikTok Shop', 'Retail-Shopee': 'Shopee', Dealer: 'Đại lý', VIP: 'Khách VIP', 'Showroom-VIP': 'Showroom VIP', 'B2B-MOQ20': 'Sỉ từ 20 cái', 'B2B-MOQ50': 'Sỉ từ 50 cái', 'B2B-MOQ200': 'Sỉ từ 200 cái' };
+const tierName = (t) => TIERS[t] || t;
+const COLORS = ['#a24102', '#8a5a00', '#5b6b1f', '#8f2f3f', '#3f5a6b'];
+const STATUS = { Active: ['Đang dùng', 'good'], Draft: ['Bản nháp', 'off'], MarginSimulated: ['Đã mô phỏng', 'move'], PendingApproval: ['Chờ duyệt', 'wait'], Scheduled: ['Đã lên lịch', 'move'], Suspended: ['Tạm dừng', 'bad'], Rejected: ['Bị từ chối', 'bad'], Expired: ['Hết hạn', 'off'], Archived: ['Lưu trữ', 'off'] };
+const short = (v) => (v >= 1e6 ? `${(v / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} triệu` : `${Math.round(v / 1e3).toLocaleString('vi-VN')} nghìn`);
+const dayMonth = (d) => new Date(d).toLocaleDateString('vi-VN', { day: 'numeric', month: 'numeric' });
 
 export function statusBadgeClass(st) {
   switch (st) {
@@ -17,16 +29,12 @@ export function statusBadgeClass(st) {
 
 export default function OverviewPage({ session, toast, refreshTick = 0 }) {
   const navigate = useNavigate();
-  const [dash, setDash] = useState(null);
+  const [of, part] = useSources(SOURCES, refreshTick);
+  const dash = of('dash'); const moves = of('moves');
   const [sku, setSku] = useState('DEN-MAN-HINH-PRO');
   const [tier, setTier] = useState('Retail-TikTok');
-  const [qty, setQty] = useState(1);
+  const [qty, setQty] = useState('1');
   const [lookupResult, setLookupResult] = useState(null);
-
-  useEffect(() => {
-    if (!session?.authenticated) return;
-    apiFetch('/api/spa/dashboard').then(setDash).catch((e) => toast(e.message, 'error'));
-  }, [session?.authenticated, refreshTick]);
 
   useVinaPageExport({
     title: 'Tổng quan Chính sách Giá & Biên Lợi nhuận',
@@ -36,7 +44,7 @@ export default function OverviewPage({ session, toast, refreshTick = 0 }) {
         'Tổng quan Chính sách Giá & Phân bổ Theo Hạng',
         'TongQuanGia',
         ['Hạng / Kênh', 'Số SKU', 'Biên ròng TB (%)'],
-        tiers.map((t) => [t.tier, String(t.count), String(t.avgNetMarginPct ?? 0)]),
+        tiers.map((t) => [t.tier, String(t.count), String(t.avgNetMarginPct ?? '')]),
         'tong-quan-chinh-sach-gia',
         dash ? `Bảng giá hiệu lực: ${dash.activeLists}/${dash.totalLists} · Biên TB: ${dash.avgNetMarginPct}% · Vi phạm sàn: ${dash.floorBreachCount}` : ''
       );
@@ -151,7 +159,7 @@ export default function OverviewPage({ session, toast, refreshTick = 0 }) {
     e.preventDefault();
     try {
       const res = await apiFetch(
-        `/api/spa/price?item=${encodeURIComponent(sku)}&tier=${encodeURIComponent(tier)}&qty=${qty}`
+        `/api/spa/price?item=${encodeURIComponent(sku)}&tier=${encodeURIComponent(tier)}&qty=${numOr(qty, 1)}`
       );
       setLookupResult(res);
     } catch (err) {
@@ -159,235 +167,111 @@ export default function OverviewPage({ session, toast, refreshTick = 0 }) {
     }
   }
 
-  if (!session?.authenticated) {
-    return (
-      <div className="card">
-        <h3>Chào mừng đến MiniPricing Enterprise</h3>
-        <p style={{ color: 'var(--muted)' }}>
-          Vui lòng đăng nhập qua MiniSSO để điều hành bảng giá đa kênh, mô phỏng biên lợi nhuận và kiểm soát giá sàn.
-        </p>
-      </div>
-    );
-  }
-
-  const maxTierCount = Math.max(1, ...(dash?.tierBreakdown || []).map((t) => t.count));
+  const shelves = useMemo(() => (dash?.tierBreakdown || []).slice(0, 5).map((x, i) => ({ label: tierName(x.tier), count: x.count, avg: x.avgPrice, front: `${x.count} giá`, back: short(x.avgPrice), color: COLORS[i] })), [dash]);
+  const scene = useMemo(() => ({ items: shelves }), [shelves]);
+  const jobs = dash ? [
+    [dash.floorBreachCount, 'giá đang dưới giá sàn', '/reports?tab=violations', 'bad'],
+    [dash.pendingApprovalLists, 'bảng giá chờ duyệt', '/approvals?tab=queue'],
+    [dash.pendingOverridesCount, 'đề nghị giá riêng chờ duyệt', '/approvals?tab=queue'],
+    [dash.openPriceWarAlerts, 'đối thủ bán phá giá', '/competitors'],
+    [dash.outboxPendingCount, 'thay đổi giá chưa gửi sang kênh bán', '/repricing?tab=outbox']
+  ].filter((j) => j[0] > 0) : [];
+  const channels = [...(dash?.channelSummary || [])].sort((a, b) => b.totalFeePct - a.totalFeePct);
+  const feeMax = Math.max(1, ...channels.map((c) => c.totalFeePct));
+  const moveMax = Math.max(1, ...(moves?.weeks || []).flatMap((w) => [w.up, w.down]));
 
   return (
-    <div>
-      <VinaWorkflowMap
-        title="Chu trình Quản trị Giá Đa kênh & Bảo vệ Biên MarginGuard (7 Bước)"
-        subtitle="Từ Giá vốn SKU & Phí Sàn → Quy tắc Sàn biên → Bảng giá MOQ → Mô phỏng What-If → Duyệt L1/L2 → Repricing Tự động → Waterfall & Cảnh báo Rò rỉ Biên."
-        steps={workflowSteps}
-        activeStepId={dash?.pendingApprovalLists > 0 || dash?.pendingOverridesCount > 0 ? 'b5' : dash?.floorBreachCount > 0 ? 'b7' : 'b4'}
-        onSelectStep={(step) => {
-          const target = step?.route || step?.to;
-          if (target) navigate(target);
-        }}
-      />
-
-      <div className="kpi-grid">
-        <div className="kpi-card">
-          <div className="kpi-label">Bảng giá đang hiệu lực</div>
-          <div className="kpi-value">{dash ? `${dash.activeLists} / ${dash.totalLists}` : '—'}</div>
-          <div className="kpi-sub">
-            {dash ? `${dash.draftLists} Draft · ${dash.pendingApprovalLists} Chờ duyệt · ${dash.scheduledLists} Lên lịch` : ''}
-          </div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Biên LN ròng TB (Active)</div>
-          <div className="kpi-value" style={{ color: 'var(--primary)' }}>
-            {dash ? fmtPct(dash.avgNetMarginPct) : '—'}
-          </div>
-          <div className="kpi-sub">
-            {dash ? `${dash.healthyCount} Đạt chuẩn · ${dash.warningCount} Cảnh báo` : ''}
-          </div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Vi phạm Giá sàn (Floor Breach)</div>
-          <div className="kpi-value" style={{ color: dash?.floorBreachCount > 0 ? 'var(--danger)' : 'var(--ok)' }}>
-            {dash ? dash.floorBreachCount : '—'}
-          </div>
-          <div className="kpi-sub">
-            {dash ? `${dash.guardrailRulesCount} Quy tắc Guardrail đang bật` : ''}
-          </div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Cảnh báo Đối thủ &amp; Deal Desk</div>
-          <div className="kpi-value" style={{ color: dash?.openPriceWarAlerts > 0 ? 'var(--warn)' : 'var(--text)' }}>
-            {dash ? `${dash.openPriceWarAlerts} / ${dash.pendingOverridesCount}` : '—'}
-          </div>
-          <div className="kpi-sub">
-            {dash ? `${dash.circuitBreakerCount} Cầu chì chống phá giá đã bật` : ''}
-          </div>
-        </div>
+    <div className="tg" data-dash="cot-dung">
+      <div className="tg-side">
+        <VinaScene className="tg-scene" label="Tháp thẻ giá, mỗi tầng một nhóm khách" load={() => import('../scene/pricetower.js')} data={scene}
+          items={shelves.map((s) => ({ label: s.label, note: `${s.count} giá, bình quân ${fmtVnd(s.avg)}` }))} onPick={() => navigate('/pricelists')} />
       </div>
+      <div className="tg-flow">
+        <section className="tg-hero">
+          <h2>Sản phẩm đang có giá</h2>
+          <Part {...part('dash')} height={210}>
+            <p className="tg-number">{dash?.pricedSkus?.toLocaleString('vi-VN')}</p>
+            <p className="tg-line">{`${dash?.activeLists} bảng giá đang dùng. Sau phí sàn và giá vốn, mỗi 100 đồng bán ra còn lãi ${Number(dash?.avgNetMarginPct || 0).toLocaleString('vi-VN')} đồng.`}</p>
+          </Part>
+        </section>
 
-      {dash && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div className="toolbar" style={{ marginBottom: 8 }}>
-            <div>
-              <div style={{ fontWeight: 700, fontSize: 14.5 }}>
-                Thác Giá &amp; Kiểm soát Rò rỉ Biên (Price Waterfall &amp; Guardrail Bridge)
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                Giá niêm yết (VAT) → Doanh thu trước VAT − (Phí Sàn + Thanh toán + Freeship + RTO) − Giá vốn Landed = Biên ròng thực (So sánh Giá sàn MarginGuard)
-              </div>
-            </div>
-            <div className="toolbar-group">
-              <span className="badge badge-ok">Đạt chuẩn: {dash.healthyCount}</span>
-              <span className="badge badge-warn">Cảnh báo: {dash.warningCount}</span>
-              <span className="badge badge-danger">Vi phạm sàn: {dash.floorBreachCount}</span>
-              <Link to="/reports?tab=violations" className="btn btn-sm">Soi Rò rỉ Biên →</Link>
-            </div>
-          </div>
-        </div>
-      )}
+        <section>
+          <h3>Cần xử lý</h3>
+          <Part {...part('dash')} height={180}>
+            {jobs.length === 0 ? <p>Không có giá nào cần xử lý.</p> : (
+              <ul className="tg-jobs">{jobs.map(([n, label, to, tone]) => <li key={label}><Link to={to}><strong className={tone}>{n}</strong><span>{label}</span></Link></li>)}</ul>
+            )}
+          </Part>
+        </section>
 
-      <div className="grid-2" style={{ marginBottom: 16 }}>
-        <div className="card">
-          <div className="toolbar">
-            <div>
-              <div style={{ fontWeight: 700, fontSize: 14.5 }}>Phân bổ Chính sách theo Hạng &amp; Kênh</div>
-              <div style={{ fontSize: 12, color: 'var(--muted)' }}>Số dòng giá và biên lợi nhuận trung bình</div>
-            </div>
-            <Link to="/reports" className="btn btn-sm">Xem Báo cáo BI →</Link>
-          </div>
-          <svg width="100%" height={Math.max(160, (dash?.tierBreakdown?.length || 1) * 28)} viewBox={`0 0 540 ${Math.max(160, (dash?.tierBreakdown?.length || 1) * 28)}`}>
-            {(dash?.tierBreakdown || []).map((t, idx) => {
-              const y = idx * 28 + 6;
-              const w = Math.max(12, Math.round((t.count / maxTierCount) * 240));
-              return (
-                <g key={t.tier}>
-                  <text x="4" y={y + 14} fontSize="11.5" fill="#334155" fontWeight="600">{t.tier}</text>
-                  <rect x="135" y={y + 3} width={w} height="16" rx="4" fill="#0f766e" />
-                  <text x={142 + w} y={y + 14} fontSize="11" fill="#0f172a" fontWeight="600">
-                    {t.count} SKU · Biên {t.avgNetMarginPct ?? '—'}%
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
-        </div>
-
-        <div className="card">
-          <div className="toolbar">
-            <div>
-              <div style={{ fontWeight: 700, fontSize: 14.5 }}>Tra cứu Nhanh Giá hiệu lực &amp; MOQ</div>
-              <div style={{ fontSize: 12, color: 'var(--muted)' }}>Tự động khớp bậc MOQ &amp; tách thuế VAT</div>
-            </div>
-            <Link to="/simulator" className="btn btn-sm btn-primary">Mở Mô phỏng Sâu →</Link>
-          </div>
-
-          <form onSubmit={quickLookup} className="form-grid" style={{ marginBottom: 12 }}>
-            <div className="field">
-              <label>Mã SKU</label>
-              <input className="input" value={sku} onChange={(e) => setSku(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>Hạng / Kênh (Tier)</label>
-              <select className="select" value={tier} onChange={(e) => setTier(e.target.value)}>
-                <option value="Default">Default (Niêm yết)</option>
-                <option value="Retail-TikTok">Retail-TikTok</option>
-                <option value="Retail-Shopee">Retail-Shopee</option>
-                <option value="Dealer">Dealer (Đại lý)</option>
-                <option value="VIP">VIP</option>
-                <option value="Showroom-VIP">Showroom-VIP</option>
-                <option value="B2B-MOQ20">B2B-MOQ20</option>
-                <option value="B2B-MOQ50">B2B-MOQ50</option>
-                <option value="B2B-MOQ200">B2B-MOQ200</option>
-              </select>
-            </div>
-            <div className="field">
-              <label>Số lượng (MOQ Auto)</label>
-              <input className="input" type="number" min="1" value={qty} onChange={(e) => setQty(Number(e.target.value) || 1)} />
-            </div>
-            <div className="field" style={{ justifyContent: 'flex-end' }}>
-              <button type="submit" className="btn btn-primary">Tra cứu giá</button>
-            </div>
-          </form>
-
-          {lookupResult && (
-            <div className={lookupResult.found ? 'alert-banner alert-ok' : 'alert-banner alert-warn'}>
-              {lookupResult.found ? (
-                <div>
-                  <strong>{lookupResult.item}</strong> ({lookupResult.skuName}) · Áp dụng hạng{' '}
-                  <strong>{lookupResult.tier}</strong> trên bảng <strong>{lookupResult.priceList}</strong>
-                  <div style={{ marginTop: 4 }}>
-                    Đơn giá sau VAT: <strong>{fmtVnd(lookupResult.postTaxUnitPrice)}</strong> · Trước VAT:{' '}
-                    {fmtVnd(lookupResult.preTaxUnitPrice)} (VAT {lookupResult.vatRatePct}%) · Thành tiền ({lookupResult.qty} sp):{' '}
-                    <strong>{fmtVnd(lookupResult.lineTotalVnd)}</strong>
-                  </div>
+        <section>
+          <header className="tg-head"><h3>Đổi giá trong 8 tuần</h3><p className="tg-key"><i />Tăng<i className="down" />Giảm</p></header>
+          <Part {...part('moves')} height={210}>
+            {moves?.weeks.every((w) => !w.up && !w.down) ? <p>Tám tuần qua chưa đổi giá lần nào.</p> : <div className="tg-moves" role="img" aria-label={(moves?.weeks || []).map((w) => `Tuần ${dayMonth(w.from)}: ${w.up} lần tăng, ${w.down} lần giảm`).join('; ')}>
+              {(moves?.weeks || []).map((w) => (
+                <div key={w.from} title={`Tuần ${dayMonth(w.from)}: ${w.up} tăng, ${w.down} giảm`}>
+                  <b>{w.up || ''}</b><i style={{ height: `${w.up / moveMax * 70}px` }} /><u style={{ height: `${w.down / moveMax * 70}px` }} /><b>{w.down || ''}</b><span>{dayMonth(w.from)}</span>
                 </div>
-              ) : (
-                <div>Không tìm thấy đơn giá hiệu lực cho {lookupResult.item}.</div>
-              )}
-            </div>
-          )}
-        </div>
+              ))}
+            </div>}
+          </Part>
+        </section>
+
+        <section>
+          <header className="tg-head"><h3>Giá vừa đổi</h3><Link className="dash-link" to="/reports?tab=audit">Xem lịch sử giá</Link></header>
+          <Part {...part('moves')} height={330}>
+            {moves?.recent?.length === 0 ? <p>Chưa có lần đổi giá nào.</p> : (
+              <ul className="tg-list">{(moves?.recent || []).map((m) => (
+                <li key={m.id}><Link to={m.priceListCode ? `/pricelists/${encodeURIComponent(m.priceListCode)}` : '/pricelists'}>
+                  <span>{m.itemCode || m.priceListCode}</span><b>{fmtVnd(m.newPriceVnd)}</b>
+                  <small>{[m.tier && tierName(m.tier), dayMonth(m.createdAt)].filter(Boolean).join(', ')}</small><small>{m.oldPriceVnd ? <s>{fmtVnd(m.oldPriceVnd)}</s> : 'giá mới'}</small>
+                </Link></li>
+              ))}</ul>
+            )}
+          </Part>
+        </section>
+
+        <section>
+          <header className="tg-head"><h3>Bảng giá</h3><Link className="dash-link" to="/pricelists">Mở tất cả</Link></header>
+          <Part {...part('dash')} height={260}>
+            <ul className="tg-list">{(dash?.lists || []).slice(0, 6).map((l) => (
+              <li key={l.code}><Link to={`/pricelists/${encodeURIComponent(l.code)}`}>
+                <span>{l.name}</span><b>{`${l.items} giá`}</b>
+                <small>{`${l.code}, từ ${dayMonth(l.effectiveFrom)}`}</small><small className={(STATUS[l.status] || [])[1]}>{(STATUS[l.status] || [l.status])[0]}</small>
+              </Link></li>
+            ))}</ul>
+          </Part>
+        </section>
+
+        <section>
+          <h3>Tra giá</h3>
+          <form onSubmit={quickLookup} className="tg-form">
+            <label>Mã hàng<input className="input" required value={sku} onChange={(e) => setSku(e.target.value)} /></label>
+            <label>Nhóm khách<select className="select" value={tier} onChange={(e) => setTier(e.target.value)}>{Object.entries(TIERS).map(([k, name]) => <option key={k} value={k}>{name}</option>)}</select></label>
+            <label>Số lượng<input className="input" type="number" min="1" required value={qty} onChange={(e) => setQty(e.target.value)} /></label>
+            <button type="submit" className="btn btn-primary">Tra giá</button>
+          </form>
+          {lookupResult && (lookupResult.found ? (
+            <p className="tg-found" role="status"><b>{fmtVnd(lookupResult.postTaxUnitPrice)}</b> một cái, đã gồm VAT {lookupResult.vatRatePct}%. {lookupResult.qty} cái là {fmtVnd(lookupResult.lineTotalVnd)}, theo bảng {lookupResult.priceList}.</p>
+          ) : <p className="tg-found" role="status">{`Chưa có giá đang dùng cho ${lookupResult.item}.`}</p>)}
+        </section>
+
+        <section>
+          <header className="tg-head"><h3>Phí trên từng kênh bán</h3><Link className="dash-link" to="/masters/channel-fees">Sửa phí</Link></header>
+          <Part {...part('dash')} height={240}>
+            <ul className="tg-fees">{channels.map((c) => (
+              <li key={c.channelCode}><span>{c.channelName || c.channelCode}</span><b>{fmtPct(c.totalFeePct)}</b><i><em style={{ width: `${c.totalFeePct / feeMax * 100}%` }} /></i><small>{`Thêm ${fmtVnd(c.fixedFeeVnd)} mỗi đơn, hoàn ${fmtPct(c.rtoPct)}`}</small></li>
+            ))}</ul>
+          </Part>
+        </section>
       </div>
-
-      <div className="grid-2">
-        <div className="card">
-          <div className="toolbar">
-            <div style={{ fontWeight: 700, fontSize: 14.5 }}>Bảng giá Gần đây</div>
-            <Link to="/pricelists" className="btn btn-sm">Quản lý tất cả →</Link>
-          </div>
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Mã bảng</th>
-                  <th>Tên chính sách</th>
-                  <th>Hiệu lực</th>
-                  <th className="num">SKU</th>
-                  <th>Trạng thái</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(dash?.lists || []).map((l) => (
-                  <tr key={l.code}>
-                    <td className="mono"><strong>{l.code}</strong></td>
-                    <td>{l.name}</td>
-                    <td>{fmtDate(l.effectiveFrom)}</td>
-                    <td className="num">{l.items}</td>
-                    <td><span className={statusBadgeClass(l.status)}>{l.status}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div className="card">
-          <div className="toolbar">
-            <div style={{ fontWeight: 700, fontSize: 14.5 }}>Cấu trúc Biểu phí Kênh bán 2026</div>
-            <Link to="/masters/channel-fees" className="btn btn-sm">Cấu hình phí kênh →</Link>
-          </div>
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Mã kênh</th>
-                  <th>Loại</th>
-                  <th className="num">Tổng phí %</th>
-                  <th className="num">Phí cố định/RTO</th>
-                  <th className="num">Tỷ lệ hoàn RTO</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(dash?.channelSummary || []).map((c) => (
-                  <tr key={c.channelCode}>
-                    <td className="mono"><strong>{c.channelCode}</strong></td>
-                    <td>{c.channelType}</td>
-                    <td className="num">{fmtPct(c.totalFeePct)}</td>
-                    <td className="num">{fmtVnd(c.fixedFeeVnd)}</td>
-                    <td className="num">{fmtPct(c.rtoPct)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+      <div className="tg-map">
+        <VinaWorkflowMap
+          title="Quy trình quản lý giá"
+          steps={workflowSteps}
+          activeStepId={dash?.pendingApprovalLists > 0 || dash?.pendingOverridesCount > 0 ? 'b5' : dash?.floorBreachCount > 0 ? 'b7' : 'b4'}
+          onSelectStep={(step) => { const target = step?.route || step?.to; if (target) navigate(target); }}
+        />
       </div>
     </div>
   );

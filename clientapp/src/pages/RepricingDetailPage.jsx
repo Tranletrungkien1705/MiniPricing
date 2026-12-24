@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { apiFetch, downloadBinary, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd } from '../api';
+import { apiFetch, downloadBinary, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd, numOr } from '../api';
 import { useVinaPageExport } from '../vinacore-ui';
 import { statusBadgeClass } from './OverviewPage';
 
@@ -138,7 +138,7 @@ export default function RepricingDetailPage({ toast }) {
     const paramPct = Number(editForm.formulaParamPct) || 0;
     const fixedVnd = Number(editForm.formulaFixedVnd) || 0;
     const roundRule = editForm.roundingRuleCode || 'EndWith900';
-    const maxDaily = Number(editForm.maxDailyChangePct) || 12;
+    const maxDaily = numOr(editForm.maxDailyChangePct, 12);
     const respectFloor = Boolean(editForm.minFloorRespect);
     const targetCh = (editForm.targetChannelCode || 'ALL').toUpperCase();
 
@@ -283,8 +283,8 @@ export default function RepricingDetailPage({ toast }) {
           ...editForm,
           formulaParamPct: Number(editForm.formulaParamPct) || 0,
           formulaFixedVnd: Number(editForm.formulaFixedVnd) || 0,
-          maxDailyChangePct: Number(editForm.maxDailyChangePct) || 10,
-          priority: Number(editForm.priority) || 100
+          maxDailyChangePct: numOr(editForm.maxDailyChangePct, 10),
+          priority: numOr(editForm.priority, 100)
         })
       });
       toast?.(`Đã cập nhật quy tắc ${editForm.ruleCode}.`, 'ok');

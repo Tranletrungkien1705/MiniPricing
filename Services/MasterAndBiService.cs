@@ -538,8 +538,9 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
         return entity;
     }
 
-    public async Task<CompetitorPrice?> ResolveCompetitorAlertAsync(long id, string action, string actor)
+    public async Task<CompetitorPrice?> ResolveCompetitorAlertAsync(long id, string? action, string actor)
     {
+        if (action is not ("circuit_breaker" or "dismiss")) throw new InvalidOperationException("Cách xử lý cảnh báo không hợp lệ.");
         var cp = await db.CompetitorPrices.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == id);
         if (cp == null) return null;
 
@@ -549,7 +550,7 @@ public sealed class MasterAndBiService(AppDbContext db, ITenantContext tenant)
             cp.AlertStatus = "Normal";
             cp.Notes = $"[Circuit Breaker xác nhận bởi {actor}]: Giữ giá sàn {cp.FloorPriceVnd:N0}đ, không phá giá.";
         }
-        else if (action == "dismiss")
+        else
         {
             cp.AlertStatus = "Normal";
             cp.IsOutlier = true;

@@ -21,6 +21,7 @@ public static class SeedingCoordinator
         {
             try
             {
+                await using var startupLock = await VinaCore.Core.Data.VinaSafeMigrator.LockStartupAsync(k, "minipricing");
                 using var scope = rootServices.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 await Seeder.SeedAsync(db);

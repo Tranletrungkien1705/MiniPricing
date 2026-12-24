@@ -81,6 +81,7 @@ builder.Services.AddVinaCorePlatform(opts =>
     opts.ConnectionString = Environment.GetEnvironmentVariable("CONNECTION_STRING")
         ?? builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=minipricing.db";
     opts.SystemCode = "MiniPricing";
+    opts.ReadOnlyPostPaths = ["/api/v1/export/table.xlsx", "/api/v1/export/table.pdf", "/api/v2/simulator/elasticity"]; // chỉ tính và xuất, không ghi dữ liệu
     opts.GeminiModel = Environment.GetEnvironmentVariable("GEMINI_MODEL") ?? VinaGeminiOpenAiClient.DefaultGeminiModel;
     opts.Persona = new VinaCopilotPersona(
         BotName: "PricingCopilot",
@@ -307,6 +308,7 @@ app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db, Cl
 
 // ===== SPA Workflow Endpoints =====
 app.MapGet("/api/spa/dashboard", async (IPricingService svc) => Results.Ok(await svc.DashboardAsync())).RequireAuthorization();
+app.MapGet("/api/spa/price-changes", async (IPricingService svc) => Results.Ok(await svc.PriceChangesAsync())).RequireAuthorization();
 app.MapGet("/api/spa/pricelists", async (IPricingService svc) => Results.Ok(await svc.ListAsync())).RequireAuthorization();
 
 app.MapPost("/api/spa/pricelists", async (CreateListDto dto, IPricingService svc, ClaimsPrincipal u) =>

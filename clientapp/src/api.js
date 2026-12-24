@@ -115,3 +115,6 @@ export function fmtDateInput(d) {
   if (!d) return '';
   return String(d).slice(0, 10);
 }
+
+/** Ô trống lấy mặc định; số 0 người dùng gõ vẫn được giữ và để máy chủ kiểm. */
+export const numOr = (v, fallback) => (v === '' || v == null || Number.isNaN(Number(v)) ? fallback : Number(v));

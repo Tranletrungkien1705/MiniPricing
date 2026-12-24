@@ -52,6 +52,7 @@ public interface IPricingService
     Task<object> CreateListAsync(CreateListDto dto, string actor = "system");
     Task<object> ListAsync();
     Task<object> DashboardAsync();
+    Task<object> PriceChangesAsync();
     Task<object?> SetPriceAsync(string code, SetPriceDto dto, string actor = "system");
     Task<bool> DeleteItemAsync(string code, string itemCode, string tier, string? uomCode = null, int? minQty = null, string actor = "system");
     Task<object?> SimulatePriceListAsync(string code, string actor = "system");
@@ -73,8 +74,8 @@ public sealed class PricingService(AppDbContext db, ITenantContext tenant) : IPr
 
     public async Task<object> CreateListAsync(CreateListDto dto, string actor = "system")
     {
-        var code = dto.Code.Trim().ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(code)) throw new InvalidOperationException("Cần mã bảng giá.");
+        var code = (dto.Code ?? "").Trim().ToUpperInvariant();
+        if (code.Length == 0) throw new InvalidOperationException("Cần mã bảng giá.");
         if (string.IsNullOrWhiteSpace(dto.Name)) throw new InvalidOperationException("Cần tên bảng giá.");
         if (dto.EffectiveTo.HasValue && dto.EffectiveTo.Value.Date < dto.EffectiveFrom.Date)
             throw new InvalidOperationException("Ngày kết thúc hiệu lực phải lớn hơn hoặc bằng ngày bắt đầu.");
@@ -122,6 +123,24 @@ public sealed class PricingService(AppDbContext db, ITenantContext tenant) : IPr
         }).ToList();
 
         return new { count = items.Count, items };
+    }
+
+    /// <summary>Số lần tăng, giảm giá trong 8 tuần gần nhất và các lần đổi giá mới nhất.</summary>
+    public async Task<object> PriceChangesAsync()
+    {
+        var today = DateTime.UtcNow.Date;
+        var start = today.AddDays(-((int)today.DayOfWeek + 6) % 7).AddDays(-49);
+        var logs = db.PriceAuditLogs.AsNoTracking().Where(x => x.OrgId == Org && x.NewPriceVnd != null);
+        var recent = await logs.OrderByDescending(x => x.Id).Take(7)
+            .Select(x => new { x.Id, x.PriceListCode, x.ItemCode, x.Tier, x.OldPriceVnd, x.NewPriceVnd, x.ActorId, x.CreatedAt }).ToListAsync();
+        var moves = await logs.Where(x => x.CreatedAt >= start && x.OldPriceVnd != null).Select(x => new { x.CreatedAt, x.OldPriceVnd, x.NewPriceVnd }).ToListAsync();
+        var weeks = Enumerable.Range(0, 8).Select(i =>
+        {
+            var from = start.AddDays(7 * i);
+            var inWeek = moves.Where(m => m.CreatedAt >= from && m.CreatedAt < from.AddDays(7)).ToList();
+            return new { from, up = inWeek.Count(m => m.NewPriceVnd > m.OldPriceVnd), down = inWeek.Count(m => m.NewPriceVnd < m.OldPriceVnd) };
+        }).ToList();
+        return new { weeks, recent };
     }
 
     public async Task<object> DashboardAsync()
@@ -203,6 +222,7 @@ public sealed class PricingService(AppDbContext db, ITenantContext tenant) : IPr
             expiredLists = lists.Count(l => l.Status is "Expired" or "Archived"),
             suspendedLists = lists.Count(l => l.Status == "Suspended"),
             totalItems = items.Count,
+            pricedSkus = activeItems.Select(i => i.ItemCode).Distinct().Count(),
             distinctSkus = Math.Max(costs.Count, items.Select(i => i.ItemCode).Distinct().Count()),
             avgNetMarginPct = allMargins.Count > 0 ? Math.Round(allMargins.Average(), 1) : 0m,
             healthyCount = activeItems.Count(i => i.GuardrailStatus == "Pass"),
@@ -538,8 +558,8 @@ public sealed class PricingService(AppDbContext db, ITenantContext tenant) : IPr
     {
         var src = await Get(sourceCode);
         if (src is null) return null;
-        var newCode = dto.NewCode.Trim().ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(newCode)) throw new InvalidOperationException("Cần mã bảng giá mới.");
+        var newCode = (dto.NewCode ?? "").Trim().ToUpperInvariant();
+        if (newCode.Length == 0) throw new InvalidOperationException("Cần mã bảng giá mới.");
         if (dto.EffectiveTo.HasValue && dto.EffectiveTo.Value.Date < dto.EffectiveFrom.Date)
             throw new InvalidOperationException("Ngày kết thúc hiệu lực phải >= ngày bắt đầu.");
         if (await db.PriceLists.AnyAsync(x => x.OrgId == Org && x.Code == newCode))

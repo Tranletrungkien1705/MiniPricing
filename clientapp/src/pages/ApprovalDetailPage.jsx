@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd } from '../api';
+import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd, numOr } from '../api';
 import { useVinaPageExport } from '../vinacore-ui';
 import { statusBadgeClass } from './OverviewPage';
 
@@ -119,7 +119,7 @@ export default function ApprovalDetailPage({ toast, session }) {
               itemCode: matchedOv.itemCode,
               channelCode: matchedOv.channelCode || 'B2B',
               customerTierCode: matchedOv.customerTierCode || 'Default',
-              qty: Number(matchedOv.qty) || 1,
+              qty: numOr(matchedOv.qty, 1),
               promoPct: 0,
               promoFixedVnd: 0,
               customUnitPriceVnd: Number(matchedOv.requestedPriceVnd) || null
@@ -421,7 +421,7 @@ export default function ApprovalDetailPage({ toast, session }) {
           minMarginPct: Number(matrixForm.minMarginPct),
           maxMarginPct: Number(matrixForm.maxMarginPct),
           maxDiscountPct: Number(matrixForm.maxDiscountPct),
-          slaHours: Number(matrixForm.slaHours) || 4
+          slaHours: numOr(matrixForm.slaHours, 4)
         })
       });
       toast?.(`Đã cập nhật quy tắc ma trận ${matrixForm.matrixCode}.`, 'ok');
