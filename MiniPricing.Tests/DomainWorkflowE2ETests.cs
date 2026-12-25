@@ -112,7 +112,7 @@ public sealed class DomainWorkflowE2ETests
             const string tier = "Retail-Shopee";
 
             // 1. Create Draft Price List (Maker)
-            client.DefaultRequestHeaders.Add("X-Test-Role", "PricingMaker");
+            client.DefaultRequestHeaders.Add("X-Test-Role", "PricingAnalyst");
             client.DefaultRequestHeaders.Add("X-Test-Sub", "maker@minipricing.vn");
 
             var createResp = await client.PostAsJsonAsync("/api/spa/pricelists", new
@@ -174,7 +174,7 @@ public sealed class DomainWorkflowE2ETests
             // 4. Fix SKU price above floor -> Pass guardrail -> Submit -> Approve (Active)
             client.DefaultRequestHeaders.Remove("X-Test-Role");
             client.DefaultRequestHeaders.Remove("X-Test-Sub");
-            client.DefaultRequestHeaders.Add("X-Test-Role", "PricingMaker");
+            client.DefaultRequestHeaders.Add("X-Test-Role", "PricingAnalyst");
             client.DefaultRequestHeaders.Add("X-Test-Sub", "maker@minipricing.vn");
 
             var healthyResp = await client.PostAsJsonAsync($"/api/spa/pricelists/{listCode}/items", new

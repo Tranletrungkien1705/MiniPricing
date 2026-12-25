@@ -122,6 +122,7 @@ app.UseFleetObs();
 FleetObs.ReportLicense(ssoAuthority, "minipricing");
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(MiniPricing.Services.AccountGate.InvokeAsync);
 
 // Non-blocking startup: /healthz and static assets never block on DB seeding; API requests await background seed readiness.
 app.Use(async (ctx, next) =>
