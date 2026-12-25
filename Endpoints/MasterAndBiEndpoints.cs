@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using MiniPricing.Data;
 using MiniPricing.Models;
 using MiniPricing.Services;
 
@@ -201,9 +202,9 @@ public static class MasterAndBiEndpoints
             await svc.DeletePromotionAsync(promoCode, Actor(u)) ? Results.Ok(new { ok = true }) : Results.NotFound()).RequireAuthorization();
 
         // ===== Master Data: Organizations =====
-        app.MapGet("/api/v2/masters/organizations", async (string? search, int? page, int? pageSize, MasterAndBiService svc, ClaimsPrincipal u) =>
+        app.MapGet("/api/v2/masters/organizations", async (string? search, int? page, int? pageSize, MasterAndBiService svc, ITenantContext tc, ClaimsPrincipal u) =>
         {
-            var isAdmin = Roles(u).Any(r =>
+            var isAdmin = tc.OrgId == TenantContext.DefaultOrgId && Roles(u).Any(r =>
                 r.Equals("Admin", StringComparison.OrdinalIgnoreCase) ||
                 r.Equals("SystemAdmin", StringComparison.OrdinalIgnoreCase) ||
                 r.Equals("PricingAdmin", StringComparison.OrdinalIgnoreCase));
