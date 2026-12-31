@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtPct, fmtVnd, numOr } from '../api';
-import { useVinaPageExport } from '../vinacore-ui';
+import { useVinaPageExport, useVinaPageExportContext } from '../vinacore-ui';
+import { approvalCodeKey, approvalDetailHref, approvalDetailRequest, approvalPage, approvalResolve, approvalUniqueRows, APPROVAL_READ, APPROVAL_WORKSPACE_CSS } from './ApprovalsPage';
 import { statusBadgeClass } from './OverviewPage';
 
 const OVERRIDE_STEPS = ['PendingL1', 'PendingL2', 'Approved', 'Rejected', 'Expired'];
@@ -28,9 +29,30 @@ function guardrailBadge(status) {
 }
 
 export default function ApprovalDetailPage({ toast, session }) {
-  const { id } = useParams();
-  const decodedId = useMemo(() => (id ? decodeURIComponent(id) : ''), [id]);
+  const loc = useLocation(), navigate = useNavigate();
+  const key = loc.pathname + loc.search + loc.hash;
+  const request = useMemo(() => approvalDetailRequest(loc.pathname, loc.search), [loc.pathname, loc.search]);
+  const { setExportConfig } = useVinaPageExportContext();
+  useLayoutEffect(() => { setExportConfig(null); }, [key, setExportConfig]);
+  return <section className="pricing-approval-workspace" data-no-row-detail="true">
+    <style>{APPROVAL_WORKSPACE_CSS}</style>
+    {request ? <ApprovalDetailWorkspace key={key} routeKey={key} request={request} toast={toast} session={session} /> :
+      <div className="card approval-status" role="alert"><strong>Đường dẫn hồ sơ không xác định.</strong>
+        <button type="button" className="btn" onClick={() => navigate('/approvals')}>Quay lại hàng đợi</button></div>}
+  </section>;
+}
+
+function ApprovalDetailWorkspace({ toast, session, request, routeKey }) {
+  const decodedId = request.code;
   const navigate = useNavigate();
+  const mounted = useRef(false), epoch = useRef(0), readyOwner = useRef(null);
+  const { setExportConfig } = useVinaPageExportContext();
+  const live = useCallback(() => mounted.current && window.location.pathname + window.location.search + window.location.hash === routeKey, [routeKey]);
+  const current = owner => live() && !!owner && readyOwner.current === owner && owner.epoch === epoch.current;
+  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; ++epoch.current; readyOwner.current = null; }; }, []);
+  const backToQueue = () => navigate(request.kind === 'override'
+    ? '/approvals?tab=queue&page=' + request.page + '&pageSize=' + request.pageSize
+    : request.kind === 'matrix' ? '/approvals?tab=matrix' : '/approvals');
 
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
@@ -67,131 +89,92 @@ export default function ApprovalDetailPage({ toast, session }) {
   const [matrixForm, setMatrixForm] = useState(null);
 
   const loadWorkspace = useCallback(async () => {
-    if (!decodedId) return;
-    setLoading(true);
-    setErr('');
-    setGuardrailBlockError('');
+    if (!live()) return;
+    const n = ++epoch.current;
+    const owns = () => live() && n === epoch.current;
+    readyOwner.current = null; setExportConfig(null);
+    setLoading(true); setErr(''); setGuardrailBlockError('');
+    setKind(''); setOverrideReq(null); setPriceListMeta(null); setPriceListDetail(null); setMatrixRule(null);
+    setMatrixForm(null); setAllMatrix([]); setAllOverrides([]); setGuardrails([]); setSkuMap({}); setAuditLogs([]);
+    setDiffRows([]); setBaselineCode(''); setSimRes(null); setSimBusy(false); setDecisionNote('');
     try {
-      const [plRes, ovRes, mtxRes, grRes, skuRes, auRes] = await Promise.all([
-        apiFetch('/api/spa/pricelists'),
-        apiFetch('/api/v2/overrides?page=1&pageSize=50'),
-        apiFetch('/api/v2/approval-matrix').catch(() => []),
-        apiFetch('/api/v2/masters/guardrails?page=1&pageSize=50').catch(() => ({ items: [] })),
-        apiFetch('/api/v2/masters/product-costs?page=1&pageSize=100').catch(() => ({ items: [] })),
-        apiFetch(`/api/v2/reports/audit?search=${encodeURIComponent(decodedId)}&page=1&pageSize=50`).catch(() => ({ items: [] }))
+      const [plRes, ovRes, mtxRes, grRes, skuRes] = await Promise.all([
+        apiFetch('/api/spa/pricelists', APPROVAL_READ),
+        apiFetch('/api/v2/overrides?page=' + request.page + '&pageSize=' + request.pageSize, APPROVAL_READ),
+        apiFetch('/api/v2/approval-matrix', APPROVAL_READ),
+        apiFetch('/api/v2/masters/guardrails?page=1&pageSize=50', APPROVAL_READ).catch(() => ({ items: [] })),
+        apiFetch('/api/v2/masters/product-costs?page=1&pageSize=100', APPROVAL_READ).catch(() => ({ items: [] }))
       ]);
-
-      const lists = plRes?.items || [];
-      const overrides = ovRes?.items || [];
-      const matrixList = Array.isArray(mtxRes) ? mtxRes : (mtxRes?.items || []);
-      const grList = grRes?.items || [];
-      const skus = skuRes?.items || [];
-      const skuLookup = {};
-      skus.forEach((s) => {
-        if (s?.itemCode) skuLookup[s.itemCode.toUpperCase()] = s;
-      });
-
-      setAllMatrix(matrixList);
-      setAllOverrides(overrides);
-      setGuardrails(grList);
-      setSkuMap(skuLookup);
-      setAuditLogs(auRes?.items || []);
-
-      const needle = decodedId.trim().toLowerCase();
-
-      // 1. Check Deal Desk Override
-      const matchedOv = overrides.find(
-        (x) => (x.overrideCode || '').toLowerCase() === needle || String(x.id) === needle
-      );
-      if (matchedOv) {
-        setKind('override');
-        setOverrideReq(matchedOv);
-        setPriceListMeta(null);
-        setPriceListDetail(null);
-        setDiffRows([]);
-        setMatrixRule(null);
-        setDecisionNote(matchedOv.decisionNote || '');
+      if (!owns()) return;
+      const lists = approvalUniqueRows(plRes?.items, 'code'), matrix = approvalUniqueRows(mtxRes, 'matrixCode');
+      const first = approvalPage(ovRes, request.page, request.pageSize);
+      let candidates = first.items;
+      // shortcut: legacy bookmarks only, read at most ten actual pages to prove no cross-kind ambiguity; typed links never scan.
+      if (!request.kind && first.totalPages > 1) {
+        if (first.totalPages > 10) throw Error('Kho hồ sơ quá lớn để xác định đường dẫn cũ. Hãy mở từ đúng trang hàng đợi.');
+        for (let p = 2; p <= first.totalPages; p++) {
+          if (!owns()) return;
+          const next = approvalPage(await apiFetch('/api/v2/overrides?page=' + p + '&pageSize=' + request.pageSize, APPROVAL_READ), p, request.pageSize);
+          if (!owns()) return;
+          if (next.totalCount !== first.totalCount || next.totalPages !== first.totalPages) throw Error('Hàng đợi thay đổi trong khi tra cứu. Hãy chọn lại.');
+          candidates = candidates.concat(next.items);
+        }
+        approvalUniqueRows(candidates, 'overrideCode');
+      }
+      const selected = approvalResolve(request, candidates, lists, matrix);
+      const record = selected.row, selectedCode = selected.kind === 'override' ? record.overrideCode : selected.kind === 'pricelist' ? record.code : record.matrixCode;
+      let detail = null, base = '', diff = [], sim = null;
+      if (selected.kind === 'pricelist') {
+        detail = await apiFetch('/api/spa/pricelists/' + encodeURIComponent(selectedCode) + '/items', APPROVAL_READ);
+        if (!owns()) return;
+        if (detail?.list !== selectedCode || !Array.isArray(detail.items)) throw Error('Chi tiết bảng giá không khớp mã đang chọn.');
+        const b = lists.find(x => x.code !== selectedCode && x.status === 'Active') || lists.find(x => x.code !== selectedCode);
+        if (b) {
+          try {
+            const r = await apiFetch('/api/v2/pricelists/diff?baseCode=' + encodeURIComponent(b.code) + '&targetCode=' + encodeURIComponent(selectedCode), APPROVAL_READ);
+            if (!owns()) return;
+            if (r?.baseCode === b.code && r.targetCode === selectedCode && Array.isArray(r.items)) { base = b.code; diff = r.items; }
+          } catch { if (!owns()) return; }
+        }
+      }
+      if (selected.kind === 'override' && record.itemCode && record.channelCode && record.customerTierCode &&
+          Number.isSafeInteger(record.qty) && record.qty > 0 && Number.isFinite(record.requestedPriceVnd) && record.requestedPriceVnd > 0) {
+        const body = { itemCode: record.itemCode, channelCode: record.channelCode, customerTierCode: record.customerTierCode,
+          qty: record.qty, promoPct: 0, promoFixedVnd: 0, customUnitPriceVnd: record.requestedPriceVnd };
         setSimBusy(true);
         try {
-          const sim = await apiFetch('/api/v2/simulator/calculate', {
-            method: 'POST',
-            body: JSON.stringify({
-              itemCode: matchedOv.itemCode,
-              channelCode: matchedOv.channelCode || 'B2B',
-              customerTierCode: matchedOv.customerTierCode || 'Default',
-              qty: numOr(matchedOv.qty, 1),
-              promoPct: 0,
-              promoFixedVnd: 0,
-              customUnitPriceVnd: Number(matchedOv.requestedPriceVnd) || null
-            })
-          });
-          setSimRes(sim);
-        } catch {
-          setSimRes(null);
-        } finally {
-          setSimBusy(false);
-        }
-        return;
+          const r = await apiFetch('/api/v2/simulator/calculate', { method: 'POST', cache: 'no-store', _vcRefreshRetried: true, redirect: 'error', body: JSON.stringify(body) });
+          if (!owns()) return;
+          if (r?.itemCode === body.itemCode && r.channelCode === body.channelCode && r.customerTierCode === body.customerTierCode && r.qty === body.qty) sim = r;
+        } catch { if (!owns()) return; }
       }
-
-      // 2. Check Price List Approval
-      const matchedPl = lists.find((x) => (x.code || '').toLowerCase() === needle);
-      if (matchedPl) {
-        setKind('pricelist');
-        setOverrideReq(null);
-        setPriceListMeta(matchedPl);
-        setMatrixRule(null);
-        setSimRes(null);
-        const det = await apiFetch(`/api/spa/pricelists/${encodeURIComponent(matchedPl.code)}/items`);
-        setPriceListDetail(det);
-
-        const base = lists.find((x) => x.code !== matchedPl.code && x.status === 'Active')
-          || lists.find((x) => x.code !== matchedPl.code)
-          || null;
-        if (base) {
-          setBaselineCode(base.code);
-          try {
-            const diff = await apiFetch(
-              `/api/v2/pricelists/diff?baseCode=${encodeURIComponent(base.code)}&targetCode=${encodeURIComponent(matchedPl.code)}`
-            );
-            setDiffRows(diff?.items || []);
-          } catch {
-            setDiffRows([]);
-          }
-        } else {
-          setBaselineCode('');
-          setDiffRows([]);
-        }
-        return;
-      }
-
-      // 3. Check Approval Matrix Rule
-      const matchedMtx = matrixList.find((x) => (x.matrixCode || '').toLowerCase() === needle);
-      if (matchedMtx) {
-        setKind('matrix');
-        setOverrideReq(null);
-        setPriceListMeta(null);
-        setPriceListDetail(null);
-        setDiffRows([]);
-        setSimRes(null);
-        setMatrixRule(matchedMtx);
-        setMatrixForm({ ...matchedMtx });
-        return;
-      }
-
-      setKind('');
-      setErr(`Không tìm thấy hồ sơ phê duyệt "${decodedId}".`);
+      if (!owns()) return;
+      const auRes = await apiFetch('/api/v2/reports/audit?search=' + encodeURIComponent(selectedCode) + '&page=1&pageSize=50', APPROVAL_READ).catch(() => ({ items: [] }));
+      if (!owns()) return;
+      const skuLookup = {};
+      (skuRes?.items || []).forEach(s => { if (s?.itemCode) skuLookup[s.itemCode.toUpperCase()] = s; });
+      const key = approvalCodeKey(selectedCode);
+      const audit = (auRes?.items || []).filter(row => selected.kind === 'pricelist'
+        ? approvalCodeKey(row.priceListCode) === key || (row.entityName === 'PriceList' && approvalCodeKey(row.entityId) === key)
+        : row.entityName === (selected.kind === 'override' ? 'PriceOverrideRequest' : 'ApprovalMatrixRule') && approvalCodeKey(row.entityId) === key);
+      setAllMatrix(matrix); setAllOverrides(first.items); setGuardrails(grRes?.items || []); setSkuMap(skuLookup); setAuditLogs(audit);
+      setKind(selected.kind);
+      if (selected.kind === 'override') { setOverrideReq(record); setDecisionNote(record.decisionNote || ''); setSimRes(sim); }
+      else if (selected.kind === 'pricelist') { setPriceListMeta(record); setPriceListDetail(detail); setBaselineCode(base); setDiffRows(diff); }
+      else { setMatrixRule(record); setMatrixForm({ ...record }); }
+      readyOwner.current = { epoch: n, code: selectedCode, kind: selected.kind, page: first.page, pageSize: first.pageSize };
     } catch (e) {
-      setErr(e.message || 'Không tải được chi tiết hồ sơ phê duyệt.');
-      toast?.(e.message, 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [decodedId, toast]);
+      if (owns()) { setKind(''); setErr(e.message || 'Không đọc được đúng hồ sơ.'); }
+    } finally { if (owns()) { setLoading(false); setSimBusy(false); } }
+  }, [request, live, setExportConfig]);
 
-  useEffect(() => {
-    loadWorkspace();
-  }, [loadWorkspace]);
+  useEffect(() => { loadWorkspace(); }, [loadWorkspace]);
+  const detailReady = !loading && !err && current(readyOwner.current);
+  const exportOwner = readyOwner.current;
+  const exportGuard = fn => (...args) => {
+    if (!current(exportOwner)) throw Error('Hồ sơ đã đổi. Đọc lại trước khi xuất.');
+    return fn(...args);
+  };
 
   const currentActor = session?.email || session?.name || 'current-user';
 
@@ -212,7 +195,7 @@ export default function ApprovalDetailPage({ toast, session }) {
         const basePrice = d?.basePriceVnd ?? null;
         const deltaVnd = d?.deltaVnd ?? (basePrice != null ? Number(it.price) - Number(basePrice) : null);
         const deltaPct = d?.deltaPct ?? (basePrice && basePrice > 0 ? ((Number(it.price) - Number(basePrice)) / Number(basePrice)) * 100 : null);
-        const changeType = d?.changeType || (basePrice == null ? 'ADDED' : 'UNCHANGED');
+        const changeType = d?.changeType || 'UNKNOWN';
         return {
           ...it,
           basePriceVnd: basePrice,
@@ -284,14 +267,14 @@ export default function ApprovalDetailPage({ toast, session }) {
     });
   }, [kind, matrixRule, allOverrides]);
 
-  useVinaPageExport({
+  useVinaPageExport(detailReady ? {
     title: kind === 'override'
       ? `Hồ sơ Phê duyệt Deal Desk ${overrideReq?.overrideCode || decodedId}`
       : kind === 'pricelist'
         ? `Hồ sơ Phê duyệt Bảng giá ${priceListDetail?.list || decodedId}`
         : `Chi tiết Phê duyệt ${decodedId}`,
     onExportExcel: kind === 'pricelist' && priceListDetail
-      ? () => exportTableXlsx(
+      ? exportGuard(() => exportTableXlsx(
           `Ma trận Giá Cũ - Mới Phê duyệt ${priceListDetail.list}`,
           'PheDuyetBangGia',
           ['SKU', 'Tên hàng hóa', 'Tier', 'MOQ', `Giá cũ (${baselineCode || 'Gốc'})`, 'Giá mới', 'Chênh lệch VND', 'Chênh lệch %', 'Giá vốn', 'Giá sàn', 'Biên ròng %', 'Guardrail', 'Biến động'],
@@ -305,9 +288,9 @@ export default function ApprovalDetailPage({ toast, session }) {
             r.guardrailStatus, r.changeType
           ]),
           `phe-duyet-bang-gia-${priceListDetail.list}`
-        )
+        ))
       : kind === 'override' && overrideReq
-        ? () => exportTableXlsx(
+        ? exportGuard(() => exportTableXlsx(
             `Chi tiết Phê duyệt Deal Desk ${overrideReq.overrideCode}`,
             'DealDeskDetail',
             ['Chỉ tiêu', 'Giá chuẩn hiện hành', 'Giá xin phê duyệt', 'Chênh lệch'],
@@ -318,10 +301,10 @@ export default function ApprovalDetailPage({ toast, session }) {
               ['Biên lợi nhuận dự kiến', '—', fmtPct(overrideReq.projectedNetMarginPct), overrideReq.breachSeverity]
             ],
             `phe-duyet-deal-desk-${overrideReq.overrideCode}`
-          )
+          ))
         : undefined,
     onExportPdf: kind === 'pricelist' && priceListDetail
-      ? () => exportTablePdf(
+      ? exportGuard(() => exportTablePdf(
           `HỒ SƠ PHÊ DUYỆT BẢNG GIÁ ${priceListDetail.list}`,
           `Trạng thái: ${priceListDetail.status} · Tổng ${plStats.total} SKU · Biên TB ${fmtPct(plStats.avgMargin)} · Vi phạm sàn: ${plStats.breaches}`,
           ['SKU', 'Tier', 'Giá cũ', 'Giá mới', 'Chênh lệch %', 'Giá sàn', 'Biên %', 'Guardrail'],
@@ -334,9 +317,9 @@ export default function ApprovalDetailPage({ toast, session }) {
           ]),
           true,
           `phe-duyet-bang-gia-${priceListDetail.list}`
-        )
+        ))
       : kind === 'override' && overrideReq
-        ? () => exportTablePdf(
+        ? exportGuard(() => exportTablePdf(
             `HỒ SƠ PHÊ DUYỆT DEAL DESK ${overrideReq.overrideCode}`,
             `Khách hàng: ${overrideReq.customerName} · SKU: ${overrideReq.itemCode} × ${overrideReq.qty} · Trạng thái: ${overrideReq.status}`,
             ['Chỉ tiêu', 'Giá chuẩn', 'Giá xin duyệt', 'Chênh lệch'],
@@ -347,11 +330,12 @@ export default function ApprovalDetailPage({ toast, session }) {
             ],
             false,
             `phe-duyet-deal-desk-${overrideReq.overrideCode}`
-          )
+          ))
         : undefined
-  }, [kind, overrideReq, priceListDetail, decodedId, baselineCode, combinedPriceRows, plStats]);
+  } : null, [kind, overrideReq, priceListDetail, decodedId, baselineCode, combinedPriceRows, plStats, detailReady]);
 
   async function handleOverrideDecide(approve) {
+    const owner = exportOwner; if (!current(owner)) return;
     if (!overrideReq) return;
     setActionBusy(true);
     try {
@@ -360,29 +344,33 @@ export default function ApprovalDetailPage({ toast, session }) {
         method: 'POST',
         body: JSON.stringify({ approve, note })
       });
+      if (!current(owner)) return;
       toast?.(`${overrideReq.overrideCode} → ${r.status}${r.overrideToken ? ` (Token: ${r.overrideToken})` : ''}`, 'ok');
       await loadWorkspace();
     } catch (e) {
-      toast?.(e.message, 'error');
+      if (current(owner)) toast?.(e.message, 'error');
     } finally {
-      setActionBusy(false);
+      if (live()) setActionBusy(false);
     }
   }
 
   async function handleEscalateSla() {
+    const owner = exportOwner; if (!current(owner)) return;
     setActionBusy(true);
     try {
       const r = await apiFetch('/api/v2/overrides/escalate-sla', { method: 'POST' });
+      if (!current(owner)) return;
       toast?.(`Đã kiểm tra ${r.checkedOverdue} hồ sơ quá hạn · Leo thang ${r.escalatedCount} hồ sơ.`, 'ok');
       await loadWorkspace();
     } catch (e) {
-      toast?.(e.message, 'error');
+      if (current(owner)) toast?.(e.message, 'error');
     } finally {
-      setActionBusy(false);
+      if (live()) setActionBusy(false);
     }
   }
 
   async function handlePriceListAction(action) {
+    const owner = exportOwner; if (!current(owner)) return;
     if (!priceListDetail) return;
     setActionBusy(true);
     setGuardrailBlockError('');
@@ -397,20 +385,22 @@ export default function ApprovalDetailPage({ toast, session }) {
         method: 'POST',
         body: JSON.stringify(body)
       });
+      if (!current(owner)) return;
       toast?.(`Thao tác ${action} thành công → ${res.status}`, 'ok');
       await loadWorkspace();
     } catch (e) {
-      if (e.status === 422 || e.data?.details) {
+      if (current(owner) && (e.status === 422 || e.data?.details)) {
         setGuardrailBlockError(e.message);
       }
-      toast?.(e.message, 'error');
+      if (current(owner)) toast?.(e.message, 'error');
     } finally {
-      setActionBusy(false);
+      if (live()) setActionBusy(false);
     }
   }
 
   async function handleSaveMatrix(e) {
     e.preventDefault();
+    const owner = exportOwner; if (!current(owner)) return;
     if (!matrixForm) return;
     setActionBusy(true);
     try {
@@ -424,43 +414,47 @@ export default function ApprovalDetailPage({ toast, session }) {
           slaHours: numOr(matrixForm.slaHours, 4)
         })
       });
+      if (!current(owner)) return;
       toast?.(`Đã cập nhật quy tắc ma trận ${matrixForm.matrixCode}.`, 'ok');
       await loadWorkspace();
     } catch (e2) {
-      toast?.(e2.message, 'error');
+      if (current(owner)) toast?.(e2.message, 'error');
     } finally {
-      setActionBusy(false);
+      if (live()) setActionBusy(false);
     }
   }
 
   async function handleDeleteMatrix() {
+    const owner = exportOwner; if (!current(owner)) return;
     if (!matrixRule) return;
     if (!window.confirm(`Xóa quy tắc Ma trận ${matrixRule.matrixCode}?`)) return;
     setActionBusy(true);
     try {
       await apiFetch(`/api/v2/approval-matrix/${encodeURIComponent(matrixRule.matrixCode)}`, { method: 'DELETE' });
+      if (!current(owner)) return;
       toast?.(`Đã xóa ma trận ${matrixRule.matrixCode}.`, 'ok');
       navigate('/approvals?tab=matrix');
     } catch (e2) {
-      toast?.(e2.message, 'error');
+      if (current(owner)) toast?.(e2.message, 'error');
     } finally {
-      setActionBusy(false);
+      if (live()) setActionBusy(false);
     }
   }
 
   if (loading) {
     return (
-      <div className="card" data-no-row-detail="true" style={{ color: 'var(--muted)' }}>
+      <div className="card approval-status" data-no-row-detail="true" role="status" style={{ color: 'var(--muted)' }}>
         Đang tải không gian phê duyệt chi tiết cho {decodedId}...
       </div>
     );
   }
 
-  if (err || !kind) {
+  if (err || !kind || !detailReady) {
     return (
       <div className="card" data-no-row-detail="true">
-        <div className="alert-banner alert-danger">{err || `Không tìm thấy hồ sơ phê duyệt ${decodedId}.`}</div>
-        <button type="button" className="btn btn-sm" onClick={() => navigate('/approvals')}>
+        <div className="alert-banner alert-danger" role="alert">{err || `Không tìm thấy hồ sơ phê duyệt ${decodedId}.`}</div>
+        <button type="button" className="btn" onClick={loadWorkspace}>Đọc lại hồ sơ</button>
+        <button type="button" className="btn btn-sm" onClick={backToQueue}>
           ← Quay lại Hàng đợi Phê duyệt
         </button>
       </div>
@@ -491,7 +485,7 @@ export default function ApprovalDetailPage({ toast, session }) {
           <div className="toolbar" style={{ alignItems: 'flex-start' }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-                <button type="button" className="btn btn-sm" onClick={() => navigate('/approvals')}>
+                <button type="button" className="btn btn-sm" onClick={backToQueue}>
                   ← Hàng đợi Phê duyệt
                 </button>
                 <span className="badge badge-info mono">{overrideReq.overrideCode}</span>
@@ -797,7 +791,7 @@ export default function ApprovalDetailPage({ toast, session }) {
           <div className="toolbar" style={{ alignItems: 'flex-start' }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-                <button type="button" className="btn btn-sm" onClick={() => navigate('/approvals')}>
+                <button type="button" className="btn btn-sm" onClick={backToQueue}>
                   ← Hàng đợi Phê duyệt
                 </button>
                 <span className="badge badge-info mono">{priceListDetail.list}</span>
@@ -1080,7 +1074,7 @@ export default function ApprovalDetailPage({ toast, session }) {
         <div className="toolbar">
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-              <button type="button" className="btn btn-sm" onClick={() => navigate('/approvals?tab=matrix')}>
+              <button type="button" className="btn btn-sm" onClick={backToQueue}>
                 ← Ma trận Phân cấp Phê duyệt
               </button>
               <span className="badge badge-info mono">{matrixRule.matrixCode}</span>
@@ -1155,7 +1149,7 @@ export default function ApprovalDetailPage({ toast, session }) {
               {matrixMatchedOverrides.length === 0 ? (
                 <tr><td colSpan={7} style={{ textAlign: 'center', padding: 18, color: 'var(--muted)' }}>Chưa có hồ sơ Deal Desk nào nằm trong khoảng biên này.</td></tr>
               ) : matrixMatchedOverrides.map((o) => (
-                <tr key={o.overrideCode} style={{ cursor: 'pointer' }} onClick={() => navigate(`/approvals/${encodeURIComponent(o.overrideCode)}`)}>
+                <tr key={o.overrideCode} style={{ cursor: 'pointer' }} onClick={() => current(exportOwner) && navigate(approvalDetailHref('override', o.overrideCode, exportOwner.page, exportOwner.pageSize))}>
                   <td className="mono"><strong>{o.overrideCode}</strong></td>
                   <td>{o.customerName}</td>
                   <td className="mono">{o.itemCode} × {o.qty}</td>
@@ -1163,7 +1157,7 @@ export default function ApprovalDetailPage({ toast, session }) {
                   <td className="num">{fmtPct(o.projectedNetMarginPct)}</td>
                   <td><span className="badge badge-info">{o.status}</span></td>
                   <td onClick={(e) => e.stopPropagation()}>
-                    <button type="button" className="btn btn-sm" onClick={() => navigate(`/approvals/${encodeURIComponent(o.overrideCode)}`)}>Chi tiết</button>
+                    <button type="button" className="btn btn-sm" onClick={() => current(exportOwner) && navigate(approvalDetailHref('override', o.overrideCode, exportOwner.page, exportOwner.pageSize))}>Chi tiết</button>
                   </td>
                 </tr>
               ))}
