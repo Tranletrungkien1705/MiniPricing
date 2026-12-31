@@ -4,6 +4,7 @@ import { apiFetch, exportTablePdf, exportTableXlsx, fmtDate, fmtDateInput, fmtPc
 import MasterTable from '../components/MasterTable';
 import { useVinaPageExport } from '../vinacore-ui';
 import { statusBadgeClass } from './OverviewPage';
+import './pricing-pricelist-register.css';
 
 export default function PriceListsPage({ toast }) {
   const navigate = useNavigate();
@@ -92,7 +93,7 @@ export default function PriceListsPage({ toast }) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <section className="pricing-price-register" aria-label="Danh sách bảng giá đa tầng">
       <MasterTable
         title="Danh sách Bảng giá Đa tầng"
         subtitle="Nhấp vào bảng giá để mở Không gian toàn trang (Lưới SKU, Mô phỏng Waterfall, Version Diff, Outbox & Audit)"
@@ -112,7 +113,7 @@ export default function PriceListsPage({ toast }) {
         noRowDetail
         onRowClick={(r) => navigate(`/pricelists/${encodeURIComponent(r.code)}`)}
         filterSlot={
-          <select className="select" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
+          <select className="select" aria-label="Trạng thái bảng giá" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
             <option value="">Tất cả trạng thái</option>
             <option value="Draft">Bản nháp</option>
             <option value="MarginSimulated">Mô phỏng biên LN</option>
@@ -125,7 +126,7 @@ export default function PriceListsPage({ toast }) {
           </select>
         }
         columns={[
-          { key: 'code', label: 'Mã bảng', mono: true, render: (r) => <strong style={{ color: 'var(--primary)' }}>{r.code}</strong> },
+          { key: 'code', label: 'Mã bảng', mono: true, render: (r) => <button type="button" className="pricing-price-code" onClick={(e) => { e.stopPropagation(); navigate(`/pricelists/${encodeURIComponent(r.code)}`); }}>{r.code}</button> },
           { key: 'name', label: 'Tên chính sách giá' },
           { key: 'scope', label: 'Kênh / Loại', render: (r) => `${r.channelCode || 'Omni'} · ${r.listType}` },
           { key: 'effective', label: 'Hiệu lực', render: (r) => `${fmtDate(r.effectiveFrom)} → ${fmtDate(r.effectiveTo)}` },
@@ -155,6 +156,6 @@ export default function PriceListsPage({ toast }) {
           </>
         )}
       />
-    </div>
+    </section>
   );
 }
