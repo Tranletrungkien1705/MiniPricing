@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { apiFetch, downloadBinary, exportTablePdf, exportTableXlsx, fmtPct, fmtVnd, numOr } from '../api';
-import { useVinaPageExport } from '../vinacore-ui';
+import { useVinaPageExport, useVinaPageExportContext } from '../vinacore-ui';
 
 function buildSimSkuSvgDataUrl(code = 'SKU', name = 'Sản phẩm') {
   const safeCode = String(code || 'SKU').replace(/[<>&"']/g, '').slice(0, 20);
@@ -10,7 +10,377 @@ function buildSimSkuSvgDataUrl(code = 'SKU', name = 'Sản phẩm') {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+
+const REF_GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const REF_MASTERS = [
+  { name: 'items', field: 'itemCode', label: 'skuName', uppercase: true, url: '/api/v2/masters/product-costs?page=1&pageSize=50' },
+  { name: 'channels', field: 'channelCode', label: 'channelName', uppercase: true, url: '/api/v2/masters/channel-fees?page=1&pageSize=50' },
+  { name: 'tiers', field: 'tierCode', label: 'tierName', uppercase: false, url: '/api/v2/masters/customer-tiers?page=1&pageSize=50' }
+];
+const REF_WATERFALL = { itemCode: '', channelCode: '', tierCode: '', qty: '', unit: '', cost: '', promo: '', fixed: '' };
+const REF_ELASTICITY = { itemCode: '', channelCode: '', base: '', volume: '', coeff: '', cost: '' };
+const REF_MONEY = 1000000000;
+const REF_VOLUME = 1000000;
+
+export function pricingSimulatorMode(search) {
+  const values = search.getAll('view');
+  if (!values.length) return 'legacy';
+  return values.length === 1 && values[0] === 'reference' ? 'reference' : 'invalid';
+}
+
+function referencePath(loc) {
+  return /^\/simulator\/?$/i.test(loc.pathname) && pricingSimulatorMode(new URLSearchParams(loc.search)) === 'reference';
+}
+
+function referenceCode(value, uppercase) {
+  return typeof value === 'string' && !!value && value === value.trim() &&
+    !/[/\\\u0000-\u001f\u007f]/.test(value) && value.length <= 120 &&
+    (!uppercase || value === value.toUpperCase());
+}
+
+function referenceOrg(value) {
+  return typeof value === 'string' && REF_GUID.test(value) && value !== '00000000-0000-0000-0000-000000000000' ? value.toLowerCase() : null;
+}
+
+// Only actual active, unique records in the pages returned by the current native catalogue reads.
+function referenceCatalogue(responses) {
+  if (!Array.isArray(responses) || responses.length !== REF_MASTERS.length) throw Error('Không đủ nguồn danh mục.');
+  let org = null;
+  const catalogue = {};
+  REF_MASTERS.forEach((m, index) => {
+    const p = responses[index];
+    if (!Array.isArray(p?.items) || p.page !== 1 || p.pageSize !== 50 || !Number.isInteger(p.totalCount) ||
+        p.totalCount < 0 || p.items.length !== Math.min(50, p.totalCount)) throw Error('Phản hồi danh mục không hợp lệ.');
+    const counts = new Map();
+    for (const row of p.items) {
+      const rOrg = referenceOrg(row?.orgId);
+      if (!rOrg || (org && org !== rOrg)) throw Error('Danh mục trả về không cùng phạm vi tổ chức.');
+      org = rOrg;
+      const code = row[m.field];
+      if (typeof code === 'string' && code) counts.set(code.toLowerCase(), (counts.get(code.toLowerCase()) || 0) + 1);
+    }
+    const options = p.items.filter(r => r.isActive === true && referenceCode(r[m.field], m.uppercase) &&
+      counts.get(r[m.field].toLowerCase()) === 1).map(r => ({
+        code: r[m.field], label: typeof r[m.label] === 'string' && r[m.label] ? r[m.label] : r[m.field],
+        org: referenceOrg(r.orgId), recordedCost: m.name === 'items' && Number.isSafeInteger(r.landedCostVnd) &&
+          r.landedCostVnd >= 0 && r.landedCostVnd <= REF_MONEY ? r.landedCostVnd : null
+      }));
+    catalogue[m.name] = { options, observed: p.items.length, total: p.totalCount };
+  });
+  return { ...catalogue, org };
+}
+
+function referenceSelect(catalogue, field, code) {
+  const options = catalogue?.[field]?.options || [];
+  const matches = options.filter(x => x.code === code && x.org === catalogue.org);
+  if (!referenceCode(code, field !== 'tiers') || matches.length !== 1) throw Error('Chọn một mã đang hoạt động trong danh mục đã đọc.');
+  return matches[0];
+}
+
+function referenceInteger(raw, min, max, label) {
+  if (typeof raw !== 'string' || !/^(0|[1-9][0-9]*)$/.test(raw)) throw Error(label + ' phải nhập số nguyên rõ ràng.');
+  const number = Number(raw);
+  if (!Number.isSafeInteger(number) || number < min || number > max) throw Error(label + ' nằm ngoài giới hạn kỹ thuật của bản xem trước.');
+  return number;
+}
+
+// Bounded decimal input, not a business policy or currency/tax validation.
+function referenceDecimal(raw, min, max, label) {
+  if (typeof raw !== 'string' || !/^-?(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$/.test(raw)) throw Error(label + ' phải nhập số, tối đa 2 chữ số thập phân.');
+  const number = Number(raw);
+  if (!Number.isFinite(number) || number < min || number > max) throw Error(label + ' nằm ngoài giới hạn kỹ thuật của bản xem trước.');
+  return number;
+}
+
+// Math.Round(decimal, 0) in the native explicit-price branch uses midpoint-to-even.
+function referenceExpectedPrice(unit, percent, fixed) {
+  const denominator = 10000n;
+  const product = BigInt(unit) * BigInt(Math.round(percent * 100));
+  let discount = product / denominator;
+  const rest = product % denominator;
+  if (rest * 2n > denominator || (rest * 2n === denominator && discount % 2n !== 0n)) discount++;
+  const remaining = BigInt(unit) - discount - BigInt(fixed);
+  if (remaining < 1n) throw Error('Chiết khấu không được làm giá giả định về 0 hoặc âm.');
+  return Number(remaining);
+}
+
+function referenceRequest(kind, form, catalogue) {
+  const item = referenceSelect(catalogue, 'items', form.itemCode);
+  const channel = referenceSelect(catalogue, 'channels', form.channelCode);
+  if (item.org !== channel.org) throw Error('Mã hàng và kênh không cùng danh mục tổ chức.');
+  if (kind === 'waterfall') {
+    const tier = referenceSelect(catalogue, 'tiers', form.tierCode);
+    if (tier.org !== item.org) throw Error('Hạng khách không cùng danh mục tổ chức.');
+    const qty = referenceInteger(form.qty, 1, REF_VOLUME, 'Số lượng');
+    const unit = referenceInteger(form.unit, 1, REF_MONEY, 'Giá đơn vị giả định');
+    const cost = referenceInteger(form.cost, 0, REF_MONEY, 'Giá vốn giả định');
+    const promo = referenceDecimal(form.promo, 0, 100, 'Khuyến mãi theo %');
+    const fixed = referenceInteger(form.fixed, 0, REF_MONEY, 'Khuyến mãi cố định');
+    return { kind, expectedPrice: referenceExpectedPrice(unit, promo, fixed),
+      path: '/api/v2/simulator/calculate', body: { itemCode: item.code, channelCode: channel.code,
+        customerTierCode: tier.code, qty, promoPct: promo, promoFixedVnd: fixed,
+        customUnitPriceVnd: unit, customLandedCostVnd: cost } };
+  }
+  if (kind !== 'elasticity') throw Error('Chọn đúng loại bản xem trước.');
+  const base = referenceInteger(form.base, 1000, REF_MONEY, 'Giá gốc giả định');
+  const volume = referenceInteger(form.volume, 1, REF_VOLUME, 'Sản lượng gốc giả định');
+  const coefficient = referenceDecimal(form.coeff, -6, 0, 'Hệ số co giãn giả định');
+  if (coefficient === 0) throw Error('Máy chủ thay hệ số 0 bằng giá trị mặc định; nhập hệ số âm rõ ràng.');
+  const cost = referenceInteger(form.cost, 0, REF_MONEY, 'Giá vốn đối chiếu danh mục');
+  if (item.recordedCost === null || cost !== item.recordedCost) throw Error('Giá vốn đối chiếu không khớp số nguyên trong danh mục; chưa chạy.');
+  return { kind, expectedCost: cost, path: '/api/v2/simulator/elasticity',
+    body: { itemCode: item.code, channelCode: channel.code, baseUnitVolume: volume, priceElasticityCoeff: coefficient, basePriceVnd: base } };
+}
+
+// Native calculation echoes only part of the input and omits provenance of base list/fee/tax/guardrail.
+// Keep only the explicitly driven hypothetical response fields; do not expose hidden model decisions.
+function referenceResult(request, response) {
+  const b = request.body;
+  if (!response || response.itemCode !== b.itemCode || response.channelCode !== b.channelCode) throw Error('Kết quả trả về không khớp mã hàng hoặc kênh.');
+  if (request.kind === 'waterfall') {
+    if (response.customerTierCode !== b.customerTierCode || response.qty !== b.qty ||
+        response.landedCostVnd !== b.customLandedCostVnd || !Number.isSafeInteger(response.finalCustomerPriceVnd) ||
+        response.finalCustomerPriceVnd !== request.expectedPrice) throw Error('Kết quả không khớp tham số giá giả định đã gửi.');
+    return { kind: request.kind, itemCode: b.itemCode, channelCode: b.channelCode, tier: b.customerTierCode,
+      qty: b.qty, unit: b.customUnitPriceVnd, cost: b.customLandedCostVnd, promo: b.promoPct,
+      fixed: b.promoFixedVnd, hypotheticalAfterDiscount: response.finalCustomerPriceVnd };
+  }
+  if (request.kind !== 'elasticity' || response.basePriceVnd !== b.basePriceVnd ||
+      response.baseUnitVolume !== b.baseUnitVolume || response.elasticityCoeff !== b.priceElasticityCoeff ||
+      response.landedCostVnd !== request.expectedCost || !Array.isArray(response.curve) || response.curve.length !== 7) {
+    throw Error('Kết quả đường cong không khớp tham số đã gửi.');
+  }
+  const deltas = [-15, -10, -5, 0, 5, 10, 15];
+  const points = response.curve.map((row, i) => {
+    if (row?.priceDeltaPct !== deltas[i] || !Number.isSafeInteger(row.priceVnd) || row.priceVnd <= 0 ||
+        !Number.isSafeInteger(row.projectedVolume) || row.projectedVolume <= 0 ||
+        row.priceVnd > 1150000000 + 1000 || row.projectedVolume > 1900001) throw Error('Bộ điểm giả định trả về không hợp lệ.');
+    return { delta: row.priceDeltaPct, hypotheticalPrice: row.priceVnd, hypotheticalVolume: row.projectedVolume };
+  });
+  return { kind: request.kind, itemCode: b.itemCode, channelCode: b.channelCode, base: b.basePriceVnd,
+    volume: b.baseUnitVolume, coefficient: b.priceElasticityCoeff, recordedCost: request.expectedCost, points };
+}
+
+const REFERENCE_CSS = `
+.pricing-reference { min-width:0; display:grid; gap:14px; --ref-accent:var(--primary,#187b69); }
+.pricing-reference .ref-shell { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.05fr); gap:14px; align-items:start; }
+.pricing-reference .ref-intro { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap; padding:18px; }
+.pricing-reference h1 { font-size:22px; line-height:1.2; margin:4px 0 7px; }
+.pricing-reference .ref-muted { font-size:12.5px; line-height:1.6; color:var(--muted); }
+.pricing-reference .ref-title { font-size:16px; font-weight:650; margin:0 0 10px; }
+.pricing-reference .ref-tabs { display:flex; flex-wrap:wrap; gap:8px; }
+.pricing-reference .ref-tabs button[aria-pressed=true] { color:var(--ref-accent); border-color:var(--ref-accent); font-weight:700; }
+.pricing-reference .ref-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.pricing-reference .ref-field { min-width:0; display:grid; gap:5px; font-size:12.5px; }
+.pricing-reference .ref-field.full { grid-column:1/-1; }
+.pricing-reference input,.pricing-reference select { width:100%; min-width:0; min-height:45px; }
+.pricing-reference button { min-height:45px; min-width:45px; white-space:normal; }
+.pricing-reference button:focus-visible,.pricing-reference input:focus-visible,.pricing-reference select:focus-visible { outline:2px solid var(--ref-accent); outline-offset:2px; }
+.pricing-reference .ref-status { min-height:112px; border:1px solid var(--border); border-radius:12px; padding:14px; }
+.pricing-reference .ref-result-grid { display:grid; gap:8px; grid-template-columns:repeat(2,minmax(0,1fr)); margin:12px 0; }
+.pricing-reference .ref-result-grid>div { min-width:0; border:1px solid var(--border); padding:10px; border-radius:9px; overflow-wrap:anywhere; }
+.pricing-reference .ref-result-value { font-size:18px; font-weight:650; font-variant-numeric:tabular-nums; }
+.pricing-reference .table-wrap { max-width:100%; overflow:auto; }
+.pricing-reference .table-wrap table { min-width:390px; }
+@media(max-width:900px){.pricing-reference .ref-shell { grid-template-columns:minmax(0,1fr); }}
+@media(max-width:420px){.pricing-reference .ref-form,.pricing-reference .ref-result-grid { grid-template-columns:minmax(0,1fr); } .pricing-reference .ref-intro { padding:12px; }}
+@media(prefers-reduced-motion:reduce){.pricing-reference button,.pricing-reference input,.pricing-reference select { transition:none!important; animation:none!important; }}
+`;
+
+function PricingReferencePreview() {
+  const loc = useLocation();
+  const [kind, setKind] = useState('waterfall');
+  const [form, setForm] = useState(REF_WATERFALL);
+  const [catalogue, setCatalogue] = useState(null);
+  const [catalogueError, setCatalogueError] = useState('');
+  const [catalogueLoading, setCatalogueLoading] = useState(true);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const mounted = useRef(false);
+  const loadEpoch = useRef(0);
+  const runEpoch = useRef(0);
+  const runRef = useRef(null);
+  const currentRoute = useRef('');
+  const route = loc.pathname + loc.search + loc.hash;
+  currentRoute.current = route;
+  const live = useCallback(() => mounted.current && currentRoute.current === route &&
+    window.location.pathname + window.location.search + window.location.hash === route &&
+    referencePath(window.location) && document.visibilityState !== 'hidden', [route]);
+
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; loadEpoch.current++; runEpoch.current++; runRef.current = null; };
+  }, []);
+  const { setExportConfig } = useVinaPageExportContext();
+  useLayoutEffect(() => { setExportConfig(null); }, [setExportConfig]);
+  useVinaPageExport(null);
+  const discard = useCallback(() => { runEpoch.current++; runRef.current = null; setResult(null); setError(''); setBusy(false); }, []);
+  const load = useCallback(async () => {
+    if (!live()) return;
+    const n = ++loadEpoch.current;
+    discard();
+    setCatalogue(null);
+    setCatalogueError('');
+    setCatalogueLoading(true);
+    try {
+      const rows = await Promise.all(REF_MASTERS.map(m => apiFetch(m.url, { cache: 'no-store' })));
+      if (live() && n === loadEpoch.current) setCatalogue(referenceCatalogue(rows));
+    } catch {
+      if (live() && n === loadEpoch.current) setCatalogueError('Không đọc được danh mục phù hợp. Kiểm tra phiên rồi đọc lại.');
+    } finally {
+      if (live() && n === loadEpoch.current) setCatalogueLoading(false);
+    }
+  }, [live, discard]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const invalidate = () => { discard(); setCatalogue(null); setCatalogueLoading(true); loadEpoch.current++; };
+    const reread = () => { invalidate(); if (live()) load(); };
+    const show = e => { if (e.persisted) reread(); };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') invalidate(); else reread(); };
+    const events = ['storage', 'vinacore:rbac-updated', 'vinacore:auth-updated', 'vc-rbac-sync'];
+    events.forEach(e => window.addEventListener(e, reread));
+    window.addEventListener('pagehide', invalidate);
+    window.addEventListener('pageshow', show);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      events.forEach(e => window.removeEventListener(e, reread));
+      window.removeEventListener('pagehide', invalidate);
+      window.removeEventListener('pageshow', show);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [live, load, discard]);
+
+  const edit = (key, value) => { discard(); setForm(prev => ({ ...prev, [key]: value })); };
+  const changeKind = next => {
+    if (next === kind) return;
+    discard(); setKind(next); setForm(next === 'waterfall' ? REF_WATERFALL : REF_ELASTICITY);
+  };
+
+  // Each explicit click captures all inputs; old A cannot win after A→B→A.
+  const run = async e => {
+    e.preventDefault();
+    if (!live() || !catalogue || catalogueLoading || runRef.current) return;
+    let request;
+    try { request = referenceRequest(kind, form, catalogue); }
+    catch (err) { discard(); setError(err.message); return; }
+    const n = ++runEpoch.current;
+    const ticket = { n, catalogueEpoch: loadEpoch.current, request };
+    runRef.current = ticket;
+    setResult(null); setError(''); setBusy(true);
+    const current = () => live() && runRef.current === ticket && n === runEpoch.current && ticket.catalogueEpoch === loadEpoch.current;
+    try {
+      const response = await apiFetch(request.path, { method: 'POST', cache: 'no-store', _vcRefreshRetried: true, redirect: 'error', body: JSON.stringify(request.body) });
+      if (!current()) return;
+      const accepted = referenceResult(request, response);
+      setResult(accepted);
+    } catch (err) {
+      if (current()) setError(err.message === 'AUTH_REQUIRED' ? 'Phiên làm việc cần được xác thực lại.' : 'Không xác minh được bản xem trước theo tham số đã gửi. Kiểm tra đầu vào rồi chạy lại.');
+    } finally {
+      if (current()) { runRef.current = null; setBusy(false); }
+    }
+  };
+
+  const options = field => catalogue?.[field]?.options || [];
+  const selected = options('items').find(x => x.code === form.itemCode);
+  const choose = (key, field, label) => (
+    <label className="ref-field full">{label}<select className="select" value={form[key]} onChange={e => edit(key, e.target.value)} aria-label={label} required>
+      <option value="">— Chọn rõ mã —</option>
+      {options(field).map(x => <option key={x.code} value={x.code}>{x.code} · {x.label}</option>)}
+    </select></label>
+  );
+  const input = (key, label, hint) => (
+    <label className="ref-field">{label}<input className="input" aria-label={label} type="text" inputMode="decimal" value={form[key]} placeholder={hint} onChange={e => edit(key, e.target.value)} required /></label>
+  );
+
+  return <section className="pricing-reference">
+    <style>{REFERENCE_CSS}</style>
+    <div className="card ref-intro">
+      <div><span className="muted">PHÂN TÍCH · XEM TRƯỚC CHỈ ĐỌC</span><h1>Bản xem trước theo giả định</h1>
+        <p className="ref-muted">Chọn mã từ danh mục đang hoạt động và nhập đầy đủ giả định. Không phát hành giá, gửi duyệt, ghi kịch bản hay xuất tệp. Không chứng nhận thuế, lợi nhuận, mức sàn hoặc giá bán thực tế.</p></div>
+      <button type="button" className="btn" onClick={load} disabled={catalogueLoading}>Đọc lại danh mục</button>
+    </div>
+    <div className="ref-tabs" aria-label="Loại mô phỏng tham khảo">
+      <button type="button" className="btn" aria-pressed={kind === 'waterfall'} onClick={() => changeKind('waterfall')}>Giá sau giảm giả định</button>
+      <button type="button" className="btn" aria-pressed={kind === 'elasticity'} onClick={() => changeKind('elasticity')}>Đường cong giả định</button>
+    </div>
+    <div className="ref-shell">
+      <div className="card">
+        <h2 className="ref-title">1. Xác định đầu vào</h2>
+        {catalogueLoading ? <p role="status" className="ref-muted">Đang đọc danh mục theo phiên…</p> : catalogueError ? <p role="alert" className="ref-muted">{catalogueError}</p> : catalogue && <p className="ref-muted">Đã đọc tối đa 50 mã mỗi danh mục; chỉ hiển thị mã đang hoạt động và duy nhất trong dữ liệu đã đọc. Không suy đoán mã ngoài phạm vi. Phạm vi tổ chức đối chiếu từ các bản ghi danh mục, không phải bằng chứng ràng buộc phiên máy chủ với từng kết quả.</p>}
+        <form className="ref-form" onSubmit={run}>
+          {choose('itemCode','items','Mã hàng (SKU)')}
+          {choose('channelCode','channels','Kênh bán')}
+          {kind === 'waterfall' ? <>
+            {choose('tierCode','tiers','Hạng khách')}
+            {input('qty','Số lượng','1 đến 1.000.000')}
+            {input('unit','Giá đơn vị giả định (VND)','Nhập số nguyên dương')}
+            {input('cost','Giá vốn giả định (VND)','Nhập rõ, có thể là 0')}
+            {input('promo','Giảm theo %','Nhập rõ, có thể là 0')}
+            {input('fixed','Giảm cố định (VND)','Nhập rõ, có thể là 0')}
+          </> : <>
+            {input('base','Giá gốc giả định (VND)','Từ 1000')}
+            {input('volume','Sản lượng gốc giả định','1 đến 1.000.000')}
+            {input('coeff','Hệ số co giãn giả định','Số âm, từ -6 đến dưới 0')}
+            {input('cost','Giá vốn đối chiếu (VND)','Nhập đúng giá vốn danh mục')}
+            <p className="ref-muted full">Giá vốn ghi trong danh mục: {selected && selected.recordedCost !== null ? fmtVnd(selected.recordedCost) : 'Chưa có giá vốn số nguyên có thể đối chiếu'}. Không chứng nhận giá vốn có hiệu lực.</p>
+          </>}
+          <div className="ref-field full">
+            <p className="ref-muted">Giới hạn kỹ thuật: tiền nguyên VND tối đa 1 tỷ, số lượng 1–1.000.000, thập phân tối đa 2 chữ số. Đây không phải giới hạn nghiệp vụ.</p>
+            <button type="submit" className="btn btn-primary" disabled={busy || catalogueLoading || !catalogue}>{busy ? 'Đang chạy bản xem trước…' : 'Chạy bản xem trước'}</button>
+          </div>
+        </form>
+      </div>
+      <div className="card" aria-live="polite">
+        <h2 className="ref-title">2. Đọc kết quả tham khảo</h2>
+        <p className="ref-muted">Chỉ hiển thị kết quả phụ thuộc trực tiếp vào giả định đã nhập và phản hồi khớp mã hiện tại. Dữ liệu giá niêm yết, thuế, phí, lợi nhuận, ngưỡng bảo vệ và điểm tối ưu phụ thuộc nguồn chưa được xác minh nên không hiển thị ở đây.</p>
+        {error ? <div className="ref-status" role="alert">{error}</div> : busy ? <div role="status" className="ref-status">Đang chờ phản hồi từ lượt mô phỏng hiện tại…</div> : !result ? <div role="status" className="ref-status">Chưa có kết quả. Nhập giả định rồi chạy bản xem trước; thay đổi đầu vào sẽ xóa kết quả trước đó.</div> : <div className="ref-status" data-reference-result={result.kind}>
+          <p className="ref-muted">{result.itemCode} · {result.channelCode}{result.tier ? ' · '+result.tier : ''}</p>
+          {result.kind === 'waterfall' ? <>
+            <div className="ref-result-grid">
+              <div><span className="ref-muted">Giá nhập giả định</span><div className="ref-result-value">{fmtVnd(result.unit)}</div></div>
+              <div><span className="ref-muted">Sau giảm giả định (máy chủ)</span><div className="ref-result-value">{fmtVnd(result.hypotheticalAfterDiscount)}</div></div>
+              <div><span className="ref-muted">Số lượng giả định</span><div className="ref-result-value">{result.qty}</div></div>
+              <div><span className="ref-muted">Giá vốn nhập giả định</span><div className="ref-result-value">{fmtVnd(result.cost)}</div></div>
+            </div>
+            <p className="ref-muted">Giảm theo %: {result.promo}% · Giảm cố định: {fmtVnd(result.fixed)}. Không phải báo giá.</p>
+          </> : <>
+            <p className="ref-muted">Giá gốc giả định {fmtVnd(result.base)} · Sản lượng gốc {result.volume} · Hệ số {result.coefficient}. Điểm giá được máy chủ làm tròn đến 1.000 VND; sản lượng chỉ là giá trị của mô hình giả định, không phải dự báo thị trường.</p>
+            <div className="table-wrap" data-no-row-detail="true"><table className="data-table"><thead><tr><th>Thay đổi giá</th><th className="num">Điểm giá giả định</th><th className="num">Sản lượng giả định</th></tr></thead><tbody>
+              {result.points.map(p => <tr key={p.delta}><td>{p.delta}%</td><td className="num">{fmtVnd(p.hypotheticalPrice)}</td><td className="num">{p.hypotheticalVolume}</td></tr>)}
+            </tbody></table></div>
+          </>}
+        </div>}
+      </div>
+    </div>
+  </section>;
+}
+
 export default function SimulatorPage({ toast }) {
+  const [search, setSearch] = useSearchParams();
+  const mode = pricingSimulatorMode(search);
+  const switchMode = reference => {
+    const next = new URLSearchParams(search);
+    if (reference) next.set('view', 'reference'); else next.delete('view');
+    setSearch(next);
+  };
+  return <>
+    <div className="pricing-reference" style={{ marginBottom: 14 }}>
+      <style>{REFERENCE_CSS}</style>
+      <div className="card ref-intro">
+        <div><strong>{mode === 'reference' ? 'Chế độ xem trước chỉ đọc' : mode === 'legacy' ? 'Quy trình mô phỏng và thư viện hiện có' : 'Chế độ không xác định'}</strong>
+          <div className="ref-muted">Chuyển chế độ không lưu giả định đang nhập. Quy trình hiện có được giữ riêng.</div></div>
+        <div className="ref-tabs">
+          {mode !== 'legacy' && <button type="button" className="btn" onClick={() => switchMode(false)}>Quy trình hiện có</button>}
+          {mode !== 'reference' && <button type="button" className="btn btn-primary" onClick={() => switchMode(true)}>Bản xem trước theo giả định</button>}
+        </div>
+      </div>
+    </div>
+    {mode === 'reference' ? <PricingReferencePreview /> : mode === 'legacy' ? <LegacySimulatorPage toast={toast} /> : <div className="card" role="status">Chọn rõ chế độ trước khi chạy mô phỏng.</div>}
+  </>;
+}
+
+function LegacySimulatorPage({ toast }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState(searchParams.get('tab') || 'waterfall');
   useEffect(() => {
