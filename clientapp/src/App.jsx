@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { apiFetch, setUnauthorizedHandler } from './api';
 import Layout from './components/Layout';
+import { PricingPending } from './components/pricingMotion.jsx';
 import { VinaCopilotDrawer, VinaPageExportProvider, VinaI18nProvider, VinaRowDetailHost } from './vinacore-ui';
 import OverviewPage from './pages/OverviewPage';
 import PriceListsPage from './pages/PriceListsPage';
@@ -153,21 +154,7 @@ function AppShell() {
   }
 
   if (!session.checked || (!session.authenticated && (!ssoError || ssoRetrying))) {
-    return (
-      <div
-        style={{
-          minHeight: '100dvh',
-          display: 'grid',
-          placeItems: 'center',
-          background: '#0f172a',
-          color: '#e2e8f0',
-          padding: 24,
-          textAlign: 'center'
-        }}
-      >
-        <div>Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
-      </div>
-    );
+    return <PricingPending full label="Đang đồng bộ phiên đăng nhập tập trung MiniSSO…" />;
   }
 
   if (!session.authenticated) {

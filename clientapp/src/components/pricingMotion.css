@@ -1,0 +1,83 @@
+/* Pricing analytical workbench: connected input/result surfaces, quiet copper accents on plum ink. */
+.vsky-shell[data-pricing-motion], .pricing-pending-full {
+  --pricing-ink:#33263e;--pricing-glow:#513b5f;--pricing-light:#fcf8ff;--pricing-rim:#ac93b3;--pricing-action:#684a70;--pricing-focus:#ffe2ad;--pricing-sheen:rgba(248,225,202,.23);
+}
+html body .vsky-shell[data-pricing-motion]>.vsky-topbar,
+html[data-vc-effect]:not([data-vc-effect="clean"]) body .vsky-shell[data-pricing-motion]>.vsky-topbar {color:var(--pricing-light);background:var(--pricing-ink);border-bottom:1px solid var(--pricing-rim);box-shadow:inset 0 1px 0 var(--pricing-rim);}
+html body .vsky-shell[data-pricing-motion] .vsky-topbar .vsky-brand-mark {background:var(--pricing-light);color:var(--pricing-ink);}
+html body .vsky-shell[data-pricing-motion] .vsky-topbar :is(.vsky-brand-name,.vsky-brand-sub,.vsky-nav-tab,.vsky-hamburger,.vefx-trigger-btn,.vc-top-btn,.topbar-user-btn,.topbar-logout-btn) {color:var(--pricing-light);}
+html body .vsky-shell[data-pricing-motion] .vsky-topbar :is(.vc-top-btn,.topbar-user-btn,.topbar-logout-btn) {background:#46334f;border-color:var(--pricing-rim);}
+html body .vsky-shell[data-pricing-motion] .vsky-topbar :is(.vsky-nav-tab,.vsky-hamburger,.vefx-trigger-btn,.vc-top-btn,.vsky-brand,.topbar-user-btn,.topbar-logout-btn):is(:hover,.is-open,.active) {background-color:var(--pricing-glow);color:var(--pricing-light);}
+html body .vsky-shell[data-pricing-motion] .vsky-topbar :is(button,a,select):focus-visible {outline:2px solid var(--pricing-focus);outline-offset:2px;}
+html body .vsky-shell[data-pricing-motion] .vsky-topbar :is(.vsky-dropdown,.vc-pop,[data-no-translate]) :is(button,a,select,input):focus-visible {outline:2px solid var(--pricing-action);outline-offset:-3px;}
+html body .vsky-shell[data-pricing-motion] .vsky-topbar [data-no-translate] button[aria-pressed="true"]:focus-visible {outline-color:var(--pricing-focus);}
+html body .vsky-shell[data-pricing-motion] .vsky-topbar .vefx-trigger-btn {display:inline-flex!important;position:relative;flex:0 0 36px;width:36px;min-width:36px;padding:0;align-items:center;justify-content:center;}
+html body .vsky-shell[data-pricing-motion] .vsky-topbar .vefx-trigger-label {display:none;}
+html body .vsky-shell[data-pricing-motion] .vsky-topbar .vefx-dot-live {position:absolute;top:5px;right:5px;background:var(--pricing-focus);box-shadow:none;}
+body:has(.vsky-shell[data-pricing-motion])>.vefx-backdrop-portal {z-index:0;pointer-events:none}
+.vsky-shell[data-pricing-motion] .pricing-reference {--ref-accent:var(--pricing-action)!important;}
+.vsky-shell[data-pricing-motion] .pricing-reference .ref-intro {border-left:3px solid #a4764e;}
+.vsky-shell[data-pricing-motion] .pricing-reference .ref-shell {gap:0;border:1px solid var(--border);border-radius:14px;overflow:clip;background:var(--surface,#fff);align-items:stretch;}
+.vsky-shell[data-pricing-motion] .pricing-reference .ref-shell>.card {border:0;border-radius:0;box-shadow:none;margin:0;min-width:0;}
+.vsky-shell[data-pricing-motion] .ref-input-pane {border-inline-end:1px solid var(--border)!important;}
+.vsky-shell[data-pricing-motion] .ref-result-pane {background:color-mix(in srgb,var(--surface,#fff) 92%,#ad92b8)!important;}
+.vsky-shell[data-pricing-motion] .ref-result-pane .ref-status {background:var(--surface,#fff);}
+.vsky-shell[data-pricing-motion] .ref-catalogue-status {min-height:52px;display:flex;align-items:center;min-width:0;margin-bottom:12px;}
+.vsky-shell[data-pricing-motion] .ref-catalogue-status>p {margin:0;}
+.vsky-shell[data-pricing-motion] .pricing-reference .ref-title {display:flex;align-items:center;gap:9px;}
+.vsky-shell[data-pricing-motion] .pricing-reference .ref-title::before {content:"";display:block;width:5px;height:18px;border-radius:3px;background:#a4764e;flex:none;}
+.vsky-shell[data-pricing-motion] .pricing-reference .ref-result-grid>div {border:0;border-bottom:1px solid var(--border);border-radius:0;background:transparent;}
+.vsky-shell[data-pricing-motion] .pricing-reference .ref-status:has([data-pricing-pending]) {display:grid;align-items:center;}
+.vsky-shell[data-pricing-motion] .pricing-reference :is(button,input,select):focus-visible {outline:2px solid var(--pricing-action);outline-offset:2px;}
+.vsky-shell[data-pricing-motion] .pricing-reference button:not(:disabled):active {box-shadow:inset 0 0 0 2px #bca0b8;}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ html body .vsky-shell[data-pricing-motion="on"] .vsky-topbar :is(.vsky-nav-tab,.vsky-hamburger,.vefx-trigger-btn,.vc-top-btn,.vsky-brand,.topbar-user-btn,.topbar-logout-btn):not(:disabled):hover {background-image:radial-gradient(ellipse 90px 48px at var(--suite-x,50%) var(--suite-y,50%),var(--pricing-sheen),transparent);}
+ .vsky-shell[data-pricing-motion="on"] .pricing-reference button:not(:disabled):hover {background-image:radial-gradient(ellipse 100px 50px at var(--suite-x,50%) var(--suite-y,50%),rgba(163,118,78,.12),transparent);}
+}
+.vsky-shell[data-pricing-motion="off"] :is(.pricing-reference button,.pricing-reference input,.pricing-reference select,.vsky-topbar button) {animation:none!important;transition:none!important;}
+.pricing-pending {display:inline-flex;align-items:center;gap:10px;min-width:0;}
+.pricing-pending-mark {flex:none;width:26px;height:26px;stroke-width:2.5;stroke-linecap:round;}
+.pricing-pending-track {stroke:#bda8c4;} .pricing-pending-arc {stroke:#684a70;transform-origin:30px 30px;}
+.pricing-pending-inline {min-height:26px;font-size:12.5px;}
+.pricing-pending-full {display:flex;min-height:100dvh;box-sizing:border-box;justify-content:center;align-items:center;gap:18px;padding:20px;background:linear-gradient(135deg,#241b2c,#493553);color:var(--pricing-light);}
+.pricing-pending-full .pricing-pending-mark {width:clamp(52px,7vw,76px);height:auto;} .pricing-pending-full .pricing-pending-track {stroke:#ae94b6;} .pricing-pending-full .pricing-pending-arc {stroke:#ffe2ad;}
+.pricing-pending-full strong {display:block;font-size:clamp(20px,2.5vw,27px);line-height:1.2;} .pricing-pending-full span {display:block;max-width:42ch;margin-top:5px;color:#f1e5f6;line-height:1.5;}
+@keyframes pricing-pending-spin {to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){.pricing-pending[data-pricing-pending="on"] .pricing-pending-arc {animation:pricing-pending-spin 1.6s linear infinite;}}
+@media(max-width:900px),(pointer:coarse){
+ html body .vsky-shell[data-pricing-motion] .vsky-topbar :is(button,a,select):not(.vsky-dd-item) {min-height:44px;touch-action:manipulation;}
+ html body .vsky-shell[data-pricing-motion] .vsky-topbar :is(button,select):not(.vsky-dd-item) {min-width:44px;}
+ html body .vsky-shell[data-pricing-motion] .vsky-topbar .vefx-trigger-btn {width:44px;flex-basis:44px;}
+ html:has(.vsky-shell[data-pricing-motion]) body>.vefx-popover-backdrop :is(.vefx-trigger-btn,.vefx-close-btn,.vefx-preset-item) {min-height:44px!important;min-width:44px;}
+}
+@media(max-width:900px){.vsky-shell[data-pricing-motion] .ref-input-pane {border-inline-end:0!important;border-bottom:1px solid var(--border)!important;}}
+@media(max-width:640px){
+ html body .vsky-shell[data-pricing-motion]>.vsky-topbar {display:grid;grid-template-columns:minmax(0,1fr);height:auto;gap:3px;padding:4px max(10px,env(safe-area-inset-right)) 5px max(10px,env(safe-area-inset-left));}
+ html body .vsky-shell[data-pricing-motion] .vsky-topbar-left {width:100%;min-width:0;box-sizing:border-box;min-height:44px;overflow:visible;}
+ html body .vsky-shell[data-pricing-motion] .vsky-brand-cluster {min-width:0;max-width:100%;flex:1 1 auto;}
+ html body .vsky-shell[data-pricing-motion] .vsky-brand {display:inline-flex!important;flex:1 1 auto;min-width:44px;min-height:44px;overflow:hidden;}
+ html body .vsky-shell[data-pricing-motion] .vsky-brand-name {display:inline!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
+ html body .vsky-shell[data-pricing-motion] .vsky-brand-sub {display:none;}
+ html body .vsky-shell[data-pricing-motion] .vsky-topbar-right {min-width:0;max-width:100%;overflow:visible;min-height:44px;gap:3px 5px;justify-content:flex-start;flex-wrap:wrap;}
+ html body .vsky-shell[data-pricing-motion] .vsky-topbar-right >:first-child {margin-left:0;}
+ html body .vsky-shell[data-pricing-motion] .vsky-topbar-right .topbar-user-group {gap:4px;}
+ html body .vsky-shell[data-pricing-motion] .vsky-topbar-right .topbar-user-btn {min-width:44px;max-width:92px;width:auto;padding-inline:7px;}
+ html body .vsky-shell[data-pricing-motion] .vsky-topbar-right .topbar-logout-btn {display:inline-grid;place-items:center;width:44px;padding:0;}
+ html body .vsky-shell[data-pricing-motion] .vsky-topbar-right .topbar-logout-btn .btn-label {display:none;}
+ .vsky-shell[data-pricing-motion] .pricing-reference .ref-shell>.card {padding:12px;}
+}
+@media(prefers-reduced-motion:reduce){.pricing-pending-arc{animation:none!important;}}
+
+@media(min-width:641px) and (max-width:1024px){
+ html body .vsky-shell[data-pricing-motion] .vsky-topbar-left {min-width:0;overflow:hidden;}
+ html body .vsky-shell[data-pricing-motion] .vsky-brand-cluster {min-width:0;max-width:100%;flex:1 1 auto;}
+ html body .vsky-shell[data-pricing-motion] .vsky-brand {display:inline-flex!important;flex:1 1 auto;min-width:44px;max-width:100%;overflow:hidden;}
+ html body .vsky-shell[data-pricing-motion] .vsky-brand-name {min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ html body .vsky-shell[data-pricing-motion] .vsky-brand-sub {display:none;}
+}
+@media(min-width:641px) and (max-width:760px){
+ html body .vsky-shell[data-pricing-motion] .vsky-topbar-right .topbar-user-group {gap:4px;flex-wrap:nowrap;}
+ html body .vsky-shell[data-pricing-motion] .vsky-topbar-right .topbar-user-btn {min-width:44px;max-width:92px;width:auto;padding-inline:7px;}
+ html body .vsky-shell[data-pricing-motion] .vsky-topbar-right .topbar-logout-btn {position:relative;display:inline-grid;place-items:center;width:44px;padding:0;}
+ html body .vsky-shell[data-pricing-motion] .vsky-topbar-right .topbar-logout-btn .btn-label {display:block;position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+}

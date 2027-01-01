@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { apiFetch, downloadBinary, exportTablePdf, exportTableXlsx, fmtPct, fmtVnd, numOr } from '../api';
 import { useVinaPageExport, useVinaPageExportContext } from '../vinacore-ui';
+import { PricingPending } from '../components/pricingMotion.jsx';
 
 function buildSimSkuSvgDataUrl(code = 'SKU', name = 'Sản phẩm') {
   const safeCode = String(code || 'SKU').replace(/[<>&"']/g, '').slice(0, 20);
@@ -305,9 +306,9 @@ function PricingReferencePreview() {
       <button type="button" className="btn" aria-pressed={kind === 'elasticity'} onClick={() => changeKind('elasticity')}>Đường cong giả định</button>
     </div>
     <div className="ref-shell">
-      <div className="card">
+      <div className="card ref-input-pane">
         <h2 className="ref-title">1. Xác định đầu vào</h2>
-        {catalogueLoading ? <p role="status" className="ref-muted">Đang đọc danh mục theo phiên…</p> : catalogueError ? <p role="alert" className="ref-muted">{catalogueError}</p> : catalogue && <p className="ref-muted">Đã đọc tối đa 50 mã mỗi danh mục; chỉ hiển thị mã đang hoạt động và duy nhất trong dữ liệu đã đọc. Không suy đoán mã ngoài phạm vi. Phạm vi tổ chức đối chiếu từ các bản ghi danh mục, không phải bằng chứng ràng buộc phiên máy chủ với từng kết quả.</p>}
+        <div className="ref-catalogue-status" aria-busy={catalogueLoading}>{catalogueLoading ? <PricingPending label="Đang đọc danh mục theo phiên…" /> : catalogueError ? <p role="alert" className="ref-muted">{catalogueError}</p> : catalogue && <p className="ref-muted">Đã đọc tối đa 50 mã mỗi danh mục; chỉ hiển thị mã đang hoạt động và duy nhất trong dữ liệu đã đọc. Không suy đoán mã ngoài phạm vi. Phạm vi tổ chức đối chiếu từ các bản ghi danh mục, không phải bằng chứng ràng buộc phiên máy chủ với từng kết quả.</p>}</div>
         <form className="ref-form" onSubmit={run}>
           {choose('itemCode','items','Mã hàng (SKU)')}
           {choose('channelCode','channels','Kênh bán')}
@@ -331,10 +332,10 @@ function PricingReferencePreview() {
           </div>
         </form>
       </div>
-      <div className="card" aria-live="polite">
+      <div className="card ref-result-pane" aria-live="polite" aria-busy={busy}>
         <h2 className="ref-title">2. Đọc kết quả tham khảo</h2>
         <p className="ref-muted">Chỉ hiển thị kết quả phụ thuộc trực tiếp vào giả định đã nhập và phản hồi khớp mã hiện tại. Dữ liệu giá niêm yết, thuế, phí, lợi nhuận, ngưỡng bảo vệ và điểm tối ưu phụ thuộc nguồn chưa được xác minh nên không hiển thị ở đây.</p>
-        {error ? <div className="ref-status" role="alert">{error}</div> : busy ? <div role="status" className="ref-status">Đang chờ phản hồi từ lượt mô phỏng hiện tại…</div> : !result ? <div role="status" className="ref-status">Chưa có kết quả. Nhập giả định rồi chạy bản xem trước; thay đổi đầu vào sẽ xóa kết quả trước đó.</div> : <div className="ref-status" data-reference-result={result.kind}>
+        {error ? <div className="ref-status" role="alert">{error}</div> : busy ? <div role="status" className="ref-status"><PricingPending label="Đang chờ phản hồi từ lượt mô phỏng hiện tại…" announce={false} /></div> : !result ? <div role="status" className="ref-status">Chưa có kết quả. Nhập giả định rồi chạy bản xem trước; thay đổi đầu vào sẽ xóa kết quả trước đó.</div> : <div className="ref-status" data-reference-result={result.kind}>
           <p className="ref-muted">{result.itemCode} · {result.channelCode}{result.tier ? ' · '+result.tier : ''}</p>
           {result.kind === 'waterfall' ? <>
             <div className="ref-result-grid">

@@ -7,6 +7,7 @@ import {
   VinaSkyTopbar
 } from '../vinacore-ui';
 import { ModalBackdrop } from './BackdropOverlay';
+import { pricingReferenceRoute, usePricingChrome } from './pricingMotion.jsx';
 
 const LogOutIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -83,6 +84,8 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
   const [exporting, setExporting] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
   const location = useLocation();
+  const reference = pricingReferenceRoute(location);
+  const pricingChrome = usePricingChrome(reference);
   const navigate = useNavigate();
   const { exportConfig } = useVinaPageExportContext();
 
@@ -151,7 +154,7 @@ export default function Layout({ session, badges = {}, onLogout, onStartSsoLogin
   const ssoAuthority = session?.ssoAuthority || 'https://minisso-pw2f.onrender.com';
 
   return (
-    <div className="vsky-shell">
+    <div ref={reference ? pricingChrome.ref : undefined} className="vsky-shell" data-pricing-motion={reference ? pricingChrome.motion : undefined}>
       <VinaSkyTopbar
         brandName="MiniPricing"
         brandMark="MP"
